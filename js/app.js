@@ -35,6 +35,9 @@ let currentTab = 'metronome';
 const TRANSPORT_TABS = ['metronome', 'setlist'];
 function paintTransport(){
   $('playBtn').hidden = !(TRANSPORT_TABS.indexOf(currentTab) >= 0 || engine.running);
+  /* the tuner and level meter have their own mic button, in the same dock spot */
+  $('tunerBtn').hidden = currentTab !== 'tuner';
+  $('levelsBtn').hidden = currentTab !== 'levels';
 }
 
 function showTab(name){

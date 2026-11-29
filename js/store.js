@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.8.1';
+export const VERSION = '1.9.0';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -144,6 +144,7 @@ function defaults(){
     lteChords:['A','D'], lteFollowOrder:true, lteChangesOnly:false, lteSens:5,
     lteShowDetails:false, lteTabShapes:{},
     lteHistory:[],
+  lteBests:[],              // personal best per chord set + timer, kept until removed
     lteSaved:[],              // chord sets you typed in, kept for next practice
     lteCheckMode:'string', lteCheckOpen:true,   // the chord check panel
     lteStrict:3,              // grading strictness, 1 gentle … 5 pitch perfect (strictness.js)
@@ -185,6 +186,18 @@ export function fixPattern(){
 export function beatGain(i){
   const v = state.volumes[i];
   return (Number.isFinite(v) ? v : 100) / 100;
+}
+
+/* ---------- LTE personal bests ---------- */
+/* One best per chord set (order does not matter) and timer length, because a
+   count from a 30 s run cannot be compared with one from 120 s. */
+export function bestKey(mode, chords, duration){
+  const set = mode === 'guess' ? 'free play' : (chords || []).slice().sort().join(' ');
+  return set + ' | ' + duration;
+}
+/* more chords wins; the same count is settled by accuracy */
+export function isBetter(a, b){
+  return a.count > b.count || (a.count === b.count && a.avgAcc > b.avgAcc);
 }
 
 /* ---------- persistence ---------- */
@@ -272,6 +285,28 @@ export function load(){
                            chords: Array.isArray(h.chords) ? h.chords.filter(x => typeof x === 'string').slice(0, 12) : []
                          }))
                        : [];
+  state.lteBests       = Array.isArray(o.lteBests)
+                       ? o.lteBests.filter(h => h && typeof h === 'object' && typeof h.key === 'string').slice(0, 60).map(h => ({
+                           key: h.key.slice(0, 160),
+                           at: typeof h.at === 'string' ? h.at.slice(0, 32) : '',
+                           mode: h.mode === 'guess' ? 'guess' : 'target',
+                           duration: int(h.duration, 0, 600, 60),
+                           count: int(h.count, 0, 9999, 0),
+                           avgAcc: int(h.avgAcc, 0, 100, 0),
+                           cleanCount: int(h.cleanCount, 0, 9999, 0),
+                           strict: int(h.strict, 1, 5, 3),
+                           chords: Array.isArray(h.chords) ? h.chords.filter(x => typeof x === 'string').slice(0, 12) : []
+                         }))
+                       : [];
+  // first load with bests: build them from the sessions already on record
+  if(!Array.isArray(o.lteBests)){
+    for(const h of state.lteHistory){
+      const key = bestKey(h.mode, h.chords, h.duration);
+      const cur = state.lteBests.find(b => b.key === key);
+      if(!cur) state.lteBests.push({ ...h, key });
+      else if(isBetter(h, cur)) Object.assign(cur, h, { key });
+    }
+  }
   state.lteSaved       = Array.isArray(o.lteSaved)
                        ? o.lteSaved
                            .filter(s => s && typeof s === 'object' && Array.isArray(s.chords))
