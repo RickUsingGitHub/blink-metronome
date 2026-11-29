@@ -528,7 +528,7 @@ function bestLine(b){
 }
 
 function currentBestKey(){
-  return bestKey(state.lteMode, state.lteChords, state.lteDuration);
+  return bestKey(state.lteMode, state.lteChords);
 }
 
 /* Personal bests: one per chord set and timer, kept until you remove them. */
@@ -551,7 +551,7 @@ function renderBest(){
     const title = document.createElement('div');
     title.className = 'lte-row-name';
     title.textContent = (b.mode === 'guess' ? 'Free play' : b.chords.join(' · ')) +
-      ' · ' + (b.duration >= 60 ? (b.duration / 60) + ' min' : b.duration + ' s');
+      ' · ' + (b.duration >= 60 ? +(b.duration / 60).toFixed(1) + ' min' : b.duration + ' s');
     const meta = document.createElement('div');
     meta.className = 'lte-row-meta';
     meta.textContent = bestLine(b) + ' · ' + b.cleanCount + ' clean · ' + b.at.slice(0, 10);
@@ -786,10 +786,9 @@ function finishSession(completed){
     });
     if(state.lteHistory.length > 20) state.lteHistory.length = 20;
     const entry = state.lteHistory[0];
-    const key = bestKey(entry.mode, entry.chords, state.lteDuration);
+    const key = bestKey(entry.mode, entry.chords);
     const prev = state.lteBests.find(b => b.key === key);
-    // an untimed run has no fixed length to compare against, so it keeps no best
-    const newBest = state.lteDuration > 0 && (!prev || isBetter(entry, prev));
+    const newBest = !prev || isBetter(entry, prev);
     if(newBest && !prev) state.lteBests.unshift({ ...entry, key });
     else if(newBest) Object.assign(prev, entry, { key });
     if(state.lteBests.length > 60) state.lteBests.length = 60;
@@ -797,7 +796,7 @@ function finishSession(completed){
     renderBest();
     showSummary(recordedDur);
     if(completed) toast('Time! ' + sessionLog.length + ' chords · ' + avgAcc + '% accuracy' +
-      (newBest && prev ? ' · new personal best!' : ''));
+      (newBest ? (prev ? ' · new personal best!' : ' · first best saved') : ''));
   }else if(completed){
     toast('Time! No chords detected');
   }

@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.9.1';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -189,11 +189,9 @@ export function beatGain(i){
 }
 
 /* ---------- LTE personal bests ---------- */
-/* One best per chord set (order does not matter) and timer length, because a
-   count from a 30 s run cannot be compared with one from 120 s. */
-export function bestKey(mode, chords, duration){
-  const set = mode === 'guess' ? 'free play' : (chords || []).slice().sort().join(' ');
-  return set + ' | ' + duration;
+/* One best per chord set; the order of the chords does not matter. The timer\n   length is not part of it, so changing the timer never hides your best. */
+export function bestKey(mode, chords){
+  return mode === 'guess' ? 'free play' : (chords || []).slice().sort().join(' ');
 }
 /* more chords wins; the same count is settled by accuracy */
 export function isBetter(a, b){
@@ -298,10 +296,21 @@ export function load(){
                            chords: Array.isArray(h.chords) ? h.chords.filter(x => typeof x === 'string').slice(0, 12) : []
                          }))
                        : [];
+  // bests saved by 1.9.0 were split by timer length: merge them into one per set
+  {
+    const merged = [];
+    for(const b of state.lteBests){
+      const key = bestKey(b.mode, b.chords);
+      const cur = merged.find(x => x.key === key);
+      if(!cur) merged.push({ ...b, key });
+      else if(isBetter(b, cur)) Object.assign(cur, b, { key });
+    }
+    state.lteBests = merged;
+  }
   // first load with bests: build them from the sessions already on record
   if(!Array.isArray(o.lteBests)){
     for(const h of state.lteHistory){
-      const key = bestKey(h.mode, h.chords, h.duration);
+      const key = bestKey(h.mode, h.chords);
       const cur = state.lteBests.find(b => b.key === key);
       if(!cur) state.lteBests.push({ ...h, key });
       else if(isBetter(h, cur)) Object.assign(cur, h, { key });
