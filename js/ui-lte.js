@@ -4,7 +4,7 @@
 
 import {
   state, save, clamp, fmtTime, bus,
-  sameChords, chordSetLabel, rememberChordSet, forgetChordSet
+  sameChords, chordSetLabel, rememberChordSet, forgetChordSet, bestKey, isBetter
 } from './store.js';
 import {
   CHORD_PRESETS, STANDARD_STRINGS, parseChordList, chordVoicing,
@@ -373,6 +373,7 @@ function paintControls(){
   $('lteSensRange').value = state.lteSens;
   $('lteSensVal').textContent = state.lteSens;
   paintStrict();
+  renderBest();
   $('lteChordInput').value = state.lteChords.join(', ');
 
   const gatePct = clamp(((gateFromSens(state.lteSens) * 1.8) / 0.06) * 100, 3, 92);
@@ -522,15 +523,53 @@ function renderLog(){
   }
 }
 
+function bestLine(b){
+  return b.count + ' chords @ ' + b.avgAcc + '% · ' + strictProfile(b.strict).short;
+}
+
+function currentBestKey(){
+  return bestKey(state.lteMode, state.lteChords, state.lteDuration);
+}
+
+/* Personal bests: one per chord set and timer, kept until you remove them. */
 function renderBest(){
   const el = $('lteBest');
-  if(!el) return;
-  if(!state.lteHistory.length){ el.textContent = ''; return; }
-  let best = state.lteHistory[0];
-  for(const h of state.lteHistory){
-    if(h.count > best.count || (h.count === best.count && h.avgAcc > best.avgAcc)) best = h;
+  if(el){
+    const mine = state.lteBests.find(b => b.key === currentBestKey());
+    el.textContent = mine ? 'Best here: ' + bestLine(mine) : '';
   }
-  el.textContent = 'Best: ' + best.count + ' @ ' + best.avgAcc + '% · ' + strictProfile(best.strict).short;
+  const panel = $('lteBestsPanel');
+  if(!panel) return;
+  panel.hidden = !state.lteBests.length;
+  const ul = $('lteBests');
+  ul.textContent = '';
+  for(const b of state.lteBests){
+    const li = document.createElement('li');
+    li.className = 'lte-row';
+    const main = document.createElement('div');
+    main.className = 'lte-row-main';
+    const title = document.createElement('div');
+    title.className = 'lte-row-name';
+    title.textContent = (b.mode === 'guess' ? 'Free play' : b.chords.join(' · ')) +
+      ' · ' + (b.duration >= 60 ? (b.duration / 60) + ' min' : b.duration + ' s');
+    const meta = document.createElement('div');
+    meta.className = 'lte-row-meta';
+    meta.textContent = bestLine(b) + ' · ' + b.cleanCount + ' clean · ' + b.at.slice(0, 10);
+    main.appendChild(title);
+    main.appendChild(meta);
+    const rm = document.createElement('button');
+    rm.className = 'mini';
+    rm.type = 'button';
+    rm.textContent = 'Remove';
+    rm.addEventListener('click', () => {
+      state.lteBests = state.lteBests.filter(x => x !== b);
+      save();
+      renderBest();
+    });
+    li.appendChild(main);
+    li.appendChild(rm);
+    ul.appendChild(li);
+  }
 }
 
 function showSummary(elapsedSec){
@@ -746,10 +785,19 @@ function finishSession(completed){
       chords: state.lteMode === 'target' ? state.lteChords.slice() : []
     });
     if(state.lteHistory.length > 20) state.lteHistory.length = 20;
+    const entry = state.lteHistory[0];
+    const key = bestKey(entry.mode, entry.chords, state.lteDuration);
+    const prev = state.lteBests.find(b => b.key === key);
+    // an untimed run has no fixed length to compare against, so it keeps no best
+    const newBest = state.lteDuration > 0 && (!prev || isBetter(entry, prev));
+    if(newBest && !prev) state.lteBests.unshift({ ...entry, key });
+    else if(newBest) Object.assign(prev, entry, { key });
+    if(state.lteBests.length > 60) state.lteBests.length = 60;
     save();
     renderBest();
     showSummary(recordedDur);
-    if(completed) toast('Time! ' + sessionLog.length + ' chords · ' + avgAcc + '% accuracy');
+    if(completed) toast('Time! ' + sessionLog.length + ' chords · ' + avgAcc + '% accuracy' +
+      (newBest && prev ? ' · new personal best!' : ''));
   }else if(completed){
     toast('Time! No chords detected');
   }
@@ -933,6 +981,13 @@ export function initLte(){
     $('lteSummaryPanel').hidden = true;
     updateSessionCounters();
     renderLog();
+  });
+
+  $('lteBestsClear').addEventListener('click', () => {
+    if(!state.lteBests.length || !confirm('Remove all personal bests?')) return;
+    state.lteBests = [];
+    save();
+    renderBest();
   });
 
   refreshLte();

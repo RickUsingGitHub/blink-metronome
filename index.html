@@ -289,7 +289,6 @@
     <header class="topbar">
       <div class="brand">Tuner</div>
       <div class="grow"></div>
-      <button class="chip-btn" id="tunerBtn" type="button">Start mic</button>
     </header>
 
     <div class="tuner" id="tunerCard">
@@ -513,6 +512,16 @@
       <div class="lte-summary" id="lteSummary"></div>
     </div>
 
+    <div class="panel" id="lteBestsPanel" hidden>
+      <div class="panel-head">
+        <span class="lbl">Personal bests</span>
+        <div class="grow"></div>
+        <span class="note">one per chord set and timer</span>
+        <button class="mini" id="lteBestsClear" type="button">Remove all</button>
+      </div>
+      <ul class="lte-log" id="lteBests"></ul>
+    </div>
+
     <div class="panel">
       <div class="panel-head">
         <span class="lbl">Chord log</span>
@@ -530,7 +539,6 @@
     <header class="topbar">
       <div class="brand">Sound level</div>
       <div class="grow"></div>
-      <button class="chip-btn" id="levelsBtn" type="button">Start mic</button>
     </header>
 
     <div class="meter">
@@ -615,6 +623,8 @@
 <!-- transport + tabs -->
 <div class="dock">
   <button class="play" id="playBtn" type="button" data-on="false">Start</button>
+  <button class="play" id="tunerBtn" type="button" data-on="false" hidden>Start mic</button>
+  <button class="play" id="levelsBtn" type="button" data-on="false" hidden>Start mic</button>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="metronome" aria-selected="true">Metronome</button>
     <button role="tab" data-tab="setlist" aria-selected="false">Setlist</button>
