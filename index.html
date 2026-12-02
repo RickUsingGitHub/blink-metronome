@@ -402,7 +402,7 @@
       </div>
     </div>
 
-    <!-- check a chord before practising: string by string, or the whole strum -->
+    <!-- check a chord before practising: strum it, or pluck one string -->
     <details class="panel acc lte-check" id="lteCheckPanel">
       <summary>
         <span class="lbl" data-tip="Check a chord shape before you practise: find muted strings, wrong frets and out-of-tune notes.">Check a chord</span>
@@ -411,10 +411,7 @@
       <div class="acc-body">
         <div class="lte-check-chords" id="lteCheckChords" role="group" aria-label="Chord to check"></div>
 
-        <div class="seg" id="lteCheckModeSeg" role="group" aria-label="How to check">
-          <button type="button" data-checkmode="string" aria-pressed="true" data-tip="Pluck one string at a time. Gives the exact note, the fret you actually played, tuning, and whether something is damping it.">String by string</button>
-          <button type="button" data-checkmode="strum" data-tip="Strum the whole chord. Gives purity, fullness and tuning, and which strings did not ring, rang on the wrong fret, or should be muted.">Whole strum</button>
-        </div>
+        <p class="hint">You can check string by string or the whole strum: strum the chord, or pluck a single string, and each string below is marked as it is heard.</p>
 
         <div class="lte-check-board" id="lteCheckBoard" aria-label="Strings of the chord"></div>
 

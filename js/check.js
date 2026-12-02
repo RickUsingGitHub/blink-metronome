@@ -361,7 +361,7 @@ export function diagnoseStrum(info, frets, grading){
     if(!inRange(s.midi)){
       return entry('range', 'Check this one alone',
         who + ' plays ' + want + ', too high to pick out of a strum.',
-        'Use String by string to check it.');
+        'Pluck just this string on its own to check it.');
     }
 
     const shared = sharedWithLower(sources, s);
@@ -398,7 +398,7 @@ export function diagnoseStrum(info, frets, grading){
       if(Math.abs(c) > strumTuneOk){
         return entry('tune', 'Rings, but ' + (c > 0 ? 'sharp' : 'flat'),
           who + ' rings as ' + want + ', about ' + Math.abs(c) + ' cents ' + (c > 0 ? 'sharp' : 'flat') + '.',
-          'Check this string with String by string or on the Tuner tab for an exact reading.');
+          'Pluck just this string on its own, or use the Tuner tab, for an exact reading.');
       }
       return entry('ok', 'Rings', who + ' rings as ' + want + '.');
     }
@@ -435,7 +435,7 @@ export function diagnoseStrum(info, frets, grading){
       shared
         ? who + ' should give ' + want + ', but a lower string shares that sound, so a strum can\'t confirm it.'
         : who + ' should give ' + want + ', but it came through only faintly.',
-      'Check it with String by string.');
+      'Pluck just this string on its own to check it.');
   });
 }
 

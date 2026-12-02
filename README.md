@@ -83,17 +83,12 @@ on iPhone, or the ⋮ menu → *Install app* on Android.
   player*, is the grading Blink has always used. Each session is graded at the level it was played
   at, and the level is locked while a session runs.
 - **Check a chord** before practising, so you can fix the shape before you count:
-  - *String by string* — tap a string on the diagram and pluck it. Exact pitch tells you the fret you
-    actually played ("That is fret 4 — move that finger 2 frets towards the headstock"), when a
-    finger is not holding the string down ("Ringing open"), when something is damping it (the note
-    dies in under half a second), how many cents sharp or flat it is, and when you plucked a
-    neighbouring string. Strings the shape mutes are checked for staying silent. A good string moves
-    you on to the next; a problem keeps you on it until it is fixed.
-  - *Whole strum* — purity, fullness and tuning, plus which strings did not ring, which sounded on
-    the wrong fret or open, and which muted strings rang.
+  - Strum the whole chord, or pluck a single string: each string on the diagram is marked as it is
+    heard. You get purity, fullness and tuning, plus which strings did not ring, which sounded on the
+    wrong fret or open, and which muted strings rang. Pluck one string alone to check just that one.
   - What it will not claim: fret buzz is not judged, because through a phone mic it cannot be told
     from pick noise. In a strum, a string whose note doubles a lower one (an octave or a harmonic
-    up) cannot always be confirmed, so it says *Can't tell* and points you to String by string
+    up) cannot always be confirmed, so it says *Can't tell* and tells you to pluck it on its own
     rather than guess.
 - Tracks each strum attack envelope and rates accuracy across purity, fullness, and tuning
 - Live 12-note chroma strip, envelope threshold meter, session summary, and chord-by-chord log
