@@ -91,17 +91,7 @@ function paintBoard(){
     b.querySelector('.nt').textContent = s.muted ? '—' : noteName(s.midi);
     b.setAttribute('aria-label',
       stringLabel(s.idx) + ', ' + (s.muted ? 'muted' : (s.fret === 0 ? 'open' : 'fret ' + s.fret) + ', ' + noteName(s.midi)) +
-      (r ? ' — ' + r.title : '') + '. Tap to check this string.');
-    b.addEventListener('click', () => {
-      selIdx = s.idx;
-      if(state.lteCheckMode !== 'string'){
-        state.lteCheckMode = 'string';
-        save();
-      }
-      makeListeners();
-      paintAll();
-      showStringResult(stringResults[selIdx] || null);
-    });
+      (r ? ' — ' + r.title : '') + '.');
     board.appendChild(b);
   });
 }
@@ -213,7 +203,6 @@ function regrade(){
 
 function paintAll(){
   paintLevel();
-  segmentSet($('lteCheckModeSeg'), 'checkmode', state.lteCheckMode);
   paintChords();
   paintBoard();
   paintPrompt();
@@ -366,13 +355,6 @@ export function initCheck(){
     state.lteCheckOpen = panel.open;
     if(!panel.open) stopCheck();
     save();
-  });
-
-  segment($('lteCheckModeSeg'), 'checkmode', v => {
-    state.lteCheckMode = v === 'strum' ? 'strum' : 'string';
-    save();
-    makeListeners();
-    paintAll();
   });
 
   $('lteCheckBtn').addEventListener('click', () => checking ? stopCheck() : start());

@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.9.1';
+export const VERSION = '1.10.0';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -146,7 +146,7 @@ function defaults(){
     lteHistory:[],
   lteBests:[],              // personal best per chord set + timer, kept until removed
     lteSaved:[],              // chord sets you typed in, kept for next practice
-    lteCheckMode:'string', lteCheckOpen:true,   // the chord check panel
+    lteCheckMode:'strum', lteCheckOpen:true,   // the chord check panel
     lteStrict:3,              // grading strictness, 1 gentle … 5 pitch perfect (strictness.js)
     lists:[{ id:'L1', name:'My setlist', auto:false, bars:8, songs:[] }],
     listIdx:0, songIdx:null,
@@ -260,7 +260,7 @@ export function load(){
   state.lteChangesOnly = !!o.lteChangesOnly;
   state.lteSens        = int(o.lteSens, 1, 10, 5);
   state.lteShowDetails = !!o.lteShowDetails;
-  state.lteCheckMode   = o.lteCheckMode === 'strum' ? 'strum' : 'string';
+  state.lteCheckMode   = 'strum';      // the chord check is the whole strum only; it also reads a single plucked string
   state.lteCheckOpen   = o.lteCheckOpen !== false;
   state.lteStrict      = int(o.lteStrict, 1, 5, 3);
   state.lteTabShapes   = {};
