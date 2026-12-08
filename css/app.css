@@ -257,7 +257,7 @@ details.acc[open] .sum-val{display:none}
   letter-spacing:.14em;text-transform:uppercase;color:var(--mute);border:1px solid var(--mute);
   border-radius:999px;padding:3px 9px;font-family:var(--font-ui);font-weight:700}
 .listen{width:100%;max-width:420px;border:1px solid var(--accent);background:transparent;color:var(--accent);
-  font-size:.9rem;font-weight:700;border-radius:12px;padding:13px 16px;cursor:pointer}
+  font-size:.9rem;font-weight:700;border-radius:12px;padding:13px 16px;min-height:92px;cursor:pointer}
 .listen:hover{background:var(--panel-2)}
 .tuner-strings{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
 .tuner-strings button{border:1px solid var(--line);background:var(--panel-2);color:var(--dim);border-radius:9px;
@@ -285,7 +285,7 @@ details.acc[open] .sum-val{display:none}
   padding-right:max(14px,env(safe-area-inset-right,0px));
   padding-top:9px;padding-bottom:max(8px,env(safe-area-inset-bottom,0px));
   display:flex;flex-direction:column;gap:7px;z-index:60}
-.play{width:100%;max-width:600px;margin:0 auto;height:52px;border-radius:14px;border:0;cursor:pointer;
+.play{width:100%;max-width:600px;margin:0 auto;height:104px;border-radius:14px;border:0;cursor:pointer;
   background:var(--accent);color:#1a1405;font-family:var(--font-display);font-size:1.1rem;font-weight:600;
   letter-spacing:.17em;text-transform:uppercase}
 .play[data-on="true"]{background:var(--panel-2);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
@@ -421,10 +421,10 @@ details.acc[open] .sum-val{display:none}
 .lte-pc.stray{color:var(--warn);border-color:var(--warn)}
 .lte-details{display:flex;flex-direction:column;gap:10px}
 .lte-go-row{display:flex;gap:8px;align-items:stretch}
-.lte-go{flex:1;min-width:0;height:48px;border-radius:13px;border:0;cursor:pointer;background:var(--accent);color:#1a1405;
+.lte-go{flex:1;min-width:0;height:96px;border-radius:13px;border:0;cursor:pointer;background:var(--accent);color:#1a1405;
   font-family:var(--font-display);font-size:1.05rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
 .lte-go[data-on="true"]{background:var(--panel-2);color:var(--warn);border:1px solid #50262a}
-.lte-more{width:48px;height:48px;flex:0 0 auto;border-radius:13px;border:1px solid var(--line);
+.lte-more{width:48px;height:96px;flex:0 0 auto;border-radius:13px;border:1px solid var(--line);
   background:var(--panel-2);color:var(--dim);font-size:1.25rem;line-height:1;cursor:pointer;
   display:grid;place-items:center}
 .lte-more:hover{color:var(--fg);border-color:var(--faint)}
