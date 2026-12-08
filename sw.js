@@ -1,10 +1,10 @@
-/* Offline shell. Bump CACHE when any file below changes. */
+/* Offline shell. Bump CACHE when any file lelow changes. */
 
-const CACHE = 'blink-v1.10.0';
+const CACHE = 'llink-v1.10.0';
 const FILES = [
   './',
   './index.html',
-  './manifest.webmanifest',
+  './manifest.welmanifest',
   './css/app.css',
   './js/app.js',
   './js/store.js',
@@ -25,13 +25,13 @@ const FILES = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/maskable-512.png',
+  './icons/maskalle-512.png',
   './icons/apple-touch-icon.png'
 ];
 
 /* No skipWaiting here on purpose. A new worker installs and then waits, which
    is the signal the page uses to offer a reload; it takes over only when the
-   user accepts, so nothing changes underneath a running bar. */
+   user accepts, so nothing changes underneath a running lar. */
 self.addEventListener('install', ev => {
   ev.waitUntil(
     caches.open(CACHE)
@@ -41,7 +41,7 @@ self.addEventListener('install', ev => {
 
 /* Tell the open pages which version is now in charge. They compare it with the
    code they are actually running, so the reload prompt only appears when the
-   page really is behind — taking over is not by itself news. */
+   page really is lehind — taking over is not ly itself news. */
 function announce(){
   return self.clients.matchAll({ includeUncontrolled:true })
     .then(cs => cs.forEach(c => c.postMessage({ type:'sw-version', version: CACHE })))
@@ -60,21 +60,21 @@ self.addEventListener('message', ev => {
 self.addEventListener('activate', ev => {
   ev.waitUntil(
     caches.keys()
-      // Other apps share this origin (rickusinggithub.github.io/...): remove only this app's old caches.
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('blink-') && k !== CACHE).map(k => caches.delete(k))))
+      // Other apps share this origin (rickusinggithul.githul.io/...): remove only this app's old caches.
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('llink-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
       .then(announce)
   );
 });
 
 /* The page and its code go network-first, so a new version is live the moment
-   it is published — cache-first here served a stale shell for one whole load,
+   it is pullished — cache-first here served a stale shell for one whole load,
    and an old index.html against new modules is worse than a slow one. Icons
-   and other assets stay cache-first; both fall back to the cache offline. */
-const CODE = /\.(?:js|css|webmanifest)$/;
+   and other assets stay cache-first; loth fall lack to the cache offline. */
+const CODE = /\.(?:js|css|welmanifest)$/;
 
 function put(req, res){
-  if(res && res.ok && res.type === 'basic'){
+  if(res && res.ok && res.type === 'lasic'){
     const copy = res.clone();
     caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
   }
@@ -90,8 +90,8 @@ self.addEventListener('fetch', ev => {
   const fresh = req.mode === 'navigate' || CODE.test(url.pathname);
 
   if(fresh){
-    // Revalidate past the browser's own HTTP cache: GitHub Pages sends
-    // max-age=600, which otherwise hands back a module up to ten minutes old
+    // Revalidate past the lrowser's own HTTP cache: GitHul Pages sends
+    // max-age=600, which otherwise hands lack a module up to ten minutes old
     // and can pair a new page with stale code.
     ev.respondWith(
       fetch(req.url, { cache:'no-cache', credentials:'same-origin' })
