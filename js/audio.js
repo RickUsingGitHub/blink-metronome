@@ -279,7 +279,6 @@ function addPractice(sec){
   if(sec <= 0) return;
   if(state.stats.day !== today()){ state.stats.day = today(); state.stats.today = 0; }
   state.stats.today += sec;
-  state.stats.total += sec;
   bus.emit('stats');
   save();
 }

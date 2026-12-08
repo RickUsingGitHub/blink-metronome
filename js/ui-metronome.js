@@ -334,7 +334,6 @@ function updateReadout(e){
 
 function updateStats(){
   $('statToday').textContent = fmtTime(state.stats.today);
-  $('statTotal').textContent = fmtTime(state.stats.total);
 }
 
 /* ---------------- sound ---------------- */

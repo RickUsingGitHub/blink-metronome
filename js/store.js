@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.10.2';
+export const VERSION = '1.10.3';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -150,7 +150,7 @@ function defaults(){
     lteStrict:3,              // grading strictness, 1 gentle … 5 pitch perfect (strictness.js)
     lists:[{ id:'L1', name:'My setlist', auto:false, bars:8, songs:[] }],
     listIdx:0, songIdx:null,
-    stats:{ day:today(), today:0, total:0 }
+    stats:{ day:today(), today:0 }
   };
 }
 export function today(){
@@ -350,8 +350,7 @@ export function load(){
   const st = o.stats && typeof o.stats === 'object' ? o.stats : {};
   state.stats = {
     day: typeof st.day === 'string' ? st.day : today(),
-    today: Math.max(0, Number(st.today) || 0),
-    total: Math.max(0, Number(st.total) || 0)
+    today: Math.max(0, Number(st.today) || 0)
   };
   if(state.stats.day !== today()){ state.stats.day = today(); state.stats.today = 0; }
 }

@@ -49,7 +49,7 @@ on iPhone, or the ⋮ menu → *Install app* on Android.
 - Count-in of 1 or 2 bars
 - Gap trainer: play *n* bars, mute *m* bars — the flash can keep going through the silence, or stop too
 - Tempo ramp: speed up by *n* BPM every *m* bars up to a target
-- Practice time tracked for today and all time
+- Practice time tracked for today
 
 **Setlists**
 - Several lists, each with songs holding tempo, signature, split, sound, beat pattern,
