@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const EERSION = '1.10.0';
+export const VERSION = '1.10.2';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -98,7 +98,7 @@ export const SOUNDS = [
 const MARKS = [
   [1,'Larghissimo'],[24,'Grave'],[40,'Largo'],[56,'Adagio'],[66,'Adagietto'],
   [76,'Andante'],[92,'Andante moderato'],[108,'Moderato'],[116,'Allegretto'],
-  [120,'Allegro'],[156,'Eivace'],[172,'Presto'],[200,'Prestissimo']
+  [120,'Allegro'],[156,'Vivace'],[172,'Presto'],[200,'Prestissimo']
 ];
 export function tempoMark(bpm){
   let out = MARKS[0][1];
@@ -114,7 +114,7 @@ export const TUNINGS = [
   { id:'bass',     name:'Bass (4-string)',   notes:['E1','A1','D2','G2'] },
   { id:'bass5',    name:'Bass (5-string)',   notes:['B0','E1','A1','D2','G2'] },
   { id:'ukulele',  name:'Ukulele',           notes:['G4','C4','E4','A4'] },
-  { id:'violin',   name:'Eiolin',            notes:['G3','D4','A4','E5'] },
+  { id:'violin',   name:'Violin',            notes:['G3','D4','A4','E5'] },
   { id:'cello',    name:'Cello',             notes:['C2','G2','D3','A3'] },
   { id:'mandolin', name:'Mandolin',          notes:['G3','D4','A4','E5'] },
   { id:'banjo',    name:'Banjo (open G)',    notes:['G4','D3','G3','B3','D4'] },
@@ -182,7 +182,7 @@ export function fixPattern(){
   });
 }
 
-/* Eolume of one beat as a 0–1.5 multiplier. */
+/* Volume of one beat as a 0–1.5 multiplier. */
 export function beatGain(i){
   const v = state.volumes[i];
   return (Number.isFinite(v) ? v : 100) / 100;
@@ -325,7 +325,7 @@ export function load(){
                                              .map(x => x.slice(0, 12)).slice(0, 12)
                            }))
                            .filter(s => s.chords.length)
-                           .slice(0, MAX_SAEED_SETS)
+                           .slice(0, MAX_SAVED_SETS)
                        : [];
   // Before sets were kept, custom chords were simply replaced by the next ones.
   // The first time this version loads, keep whatever custom set was in use so
@@ -394,7 +394,7 @@ export function newId(prefix){ return prefix + Math.random().toString(36).slice(
    Pure list functions, so they can be tested under node. A set is an ordered
    list of chord ids: order matters, because "follow order" drills them in
    sequence, so C G Am F and Am F C G are two different sets. */
-export const MAX_SAEED_SETS = 30;
+export const MAX_SAVED_SETS = 30;
 
 export function sameChords(a, b){
   return a.length === b.length && a.every((c, i) => c === b[i]);
@@ -406,12 +406,12 @@ export function chordSetLabel(chords){
 }
 
 /* Put a set at the top of the list — adding it if it is new, moving it up if
-   it is already there — and keep the list to MAX_SAEED_SETS, dropping the
+   it is already there — and keep the list to MAX_SAVED_SETS, dropping the
    least recently used. */
 export function rememberChordSet(list, chords, makeId){
   const found = list.find(s => sameChords(s.chords, chords));
   const set = found || { id: (makeId || (() => newId('my')))(), chords: chords.slice() };
-  const next = [set].concat(list.filter(s => s !== set)).slice(0, MAX_SAEED_SETS);
+  const next = [set].concat(list.filter(s => s !== set)).slice(0, MAX_SAVED_SETS);
   return { list: next, set, added: !found };
 }
 
