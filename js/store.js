@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.10.3';
+export const VERSION = '1.11.0';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -150,6 +150,7 @@ function defaults(){
     lteStrict:3,              // grading strictness, 1 gentle … 5 pitch perfect (strictness.js)
     lists:[{ id:'L1', name:'My setlist', auto:false, bars:8, songs:[] }],
     listIdx:0, songIdx:null,
+    wcaiFrets:[-1, -1, -1, -1, -1, -1], wcaiBase:1,   // What chord am I: the shape being named
     stats:{ day:today(), today:0 }
   };
 }
@@ -263,6 +264,10 @@ export function load(){
   state.lteCheckMode   = 'strum';      // the chord check is the whole strum only; it also reads a single plucked string
   state.lteCheckOpen   = o.lteCheckOpen !== false;
   state.lteStrict      = int(o.lteStrict, 1, 5, 3);
+  state.wcaiFrets      = Array.isArray(o.wcaiFrets) && o.wcaiFrets.length === 6
+                       ? o.wcaiFrets.map(f => int(f, -1, 19, -1))
+                       : [-1, -1, -1, -1, -1, -1];
+  state.wcaiBase       = int(o.wcaiBase, 1, 15, 1);
   state.lteTabShapes   = {};
   if(o.lteTabShapes && typeof o.lteTabShapes === 'object'){
     for(const [k, v] of Object.entries(o.lteTabShapes)){

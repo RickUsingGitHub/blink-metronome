@@ -93,6 +93,14 @@ on iPhone, or the ⋮ menu → *Install app* on Android.
 - Tracks each strum attack envelope and rates accuracy across purity, fullness, and tuning
 - Live 12-note chroma strip, envelope threshold meter, session summary, and chord-by-chord log
 
+**WCAI (What chord am I)**
+- A blank fretboard: tap frets to place fingers, the top row to switch a string open or not played,
+  and − / + to move up the neck
+- Names the chord straight away, including 7ths, sus, add9, 6, dim, aug, half-diminished, 9ths and
+  13ths, slash chords and inversions (C/E, 1st inversion), power chords and plain intervals
+- Each dot shows that note's part in the chord (R, 3, 5, b7…), other names the same notes can go by
+  (Em7 = G6/E), and Play to hear the shape
+
 **Sound level meter**
 - dB with peak hold, min / average / max and a scrolling graph
 - Calibration offset, because a phone mic is not a measurement instrument
@@ -135,6 +143,7 @@ node tests/pitch.test.js
 node tests/chord.test.js
 node tests/lte-sets.test.js
 node tests/check.test.js
+node tests/wcai.test.js
 node tests/strictness.test.js
 ```
 

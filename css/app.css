@@ -458,6 +458,25 @@ details.acc[open] .sum-val{display:none}
   text-align:center;line-height:1.15}
 .lte-tab-foot b{display:block;color:var(--fg);font-size:.66rem}
 
+/* ---------- WCAI: what chord am I ---------- */
+.wcai-result{text-align:center}
+.wcai-name{font-family:var(--font-display);font-size:3.2rem;font-weight:600;color:var(--accent);line-height:1.1;
+  overflow-wrap:anywhere}
+.wcai-name[data-kind="empty"],.wcai-name[data-kind="unknown"],.wcai-name[data-kind="interval"]{color:var(--dim)}
+.wcai-full{margin-top:4px;font-size:.92rem;color:var(--fg);line-height:1.4}
+.wcai-tab{margin-top:6px;font-size:.8rem;color:var(--faint);letter-spacing:.2em;font-variant-numeric:tabular-nums}
+.wcai-alt{margin-top:6px;font-size:.8rem;color:var(--dim)}
+.wcai-alt:empty,.wcai-full:empty{display:none}
+.wcai-pos{min-width:52px;text-align:center}
+.wcai-board{max-width:420px;margin:0 auto;gap:4px}
+.wcai-board .lte-tab-topcell{height:36px;font-size:1rem}
+.wcai-board .lte-tab-nut{height:5px}
+.wcai-board .lte-tab-nut.is-up{height:1px;opacity:.3}
+.wcai-board .lte-tab-fretcell{height:46px}
+.wcai-board .lte-tab-dot{width:30px;height:30px;font-size:.78rem}
+.wcai-board .lte-tab-foot{font-size:.74rem;margin-top:5px}
+.wcai-board .lte-tab-foot b{font-size:.9rem}
+
 /* ---------- grading strictness ---------- */
 .lte-strict{display:flex;flex-direction:column;gap:3px;padding:9px 10px;margin:9px 0;border:1px solid var(--line);
   border-radius:11px;background:var(--panel-2)}

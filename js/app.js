@@ -9,6 +9,7 @@ import { initTuner, stopTuner, tunerShown } from './ui-tuner.js';
 import { initLte, stopLte, refreshLte } from './ui-lte.js';
 import { initCheck, stopCheck } from './ui-check.js';
 import { initLevels, stopLevels } from './ui-levels.js';
+import { initWcai } from './ui-wcai.js';
 import { $, $$, toast, segment, segmentSet, initTooltips } from './ui.js';
 
 load();
@@ -87,6 +88,7 @@ function init(){
   initLte();
   initCheck();
   initLevels();
+  initWcai();
   initTooltips();
 
   $('playBtn').addEventListener('click', () => engine.toggle());
