@@ -1,6 +1,6 @@
 /* Offline shell. Bump CACHE when any file below changes. */
 
-const CACHE = 'blink-v1.10.3';
+const CACHE = 'blink-v1.11.0';
 const FILES = [
   './',
   './index.html',
@@ -22,6 +22,8 @@ const FILES = [
   './js/ui-lte.js',
   './js/ui-check.js',
   './js/ui-levels.js',
+  './js/wcai.js',
+  './js/ui-wcai.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

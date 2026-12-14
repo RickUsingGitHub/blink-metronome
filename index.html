@@ -530,6 +530,35 @@
   </section>
 
   <!-- ================= LEVELS ================= -->
+  <!-- ================= WCAI: what chord am I ================= -->
+  <section class="view" id="view-wcai" data-view="wcai" hidden>
+    <header class="topbar">
+      <div class="brand">What chord am I?</div>
+      <div class="grow"></div>
+      <button class="chip-btn" id="wcaiPlay" type="button">Play</button>
+      <button class="chip-btn" id="wcaiClear" type="button">Clear</button>
+    </header>
+
+    <div class="panel wcai-result" aria-live="polite">
+      <div class="wcai-name" id="wcaiName">—</div>
+      <div class="wcai-full" id="wcaiFull"></div>
+      <div class="wcai-tab" id="wcaiTab"></div>
+      <div class="wcai-alt" id="wcaiAlt"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="lbl">Fretboard</span>
+        <div class="grow"></div>
+        <button class="step sm" id="wcaiDown" type="button" aria-label="Move down the neck">−</button>
+        <span class="lbl wcai-pos" id="wcaiPos">fret 1</span>
+        <button class="step sm" id="wcaiUp" type="button" aria-label="Move up the neck">+</button>
+      </div>
+      <div class="lte-tab-board wcai-board" id="wcaiBoard" aria-label="Fretboard"></div>
+      <p class="hint">Tap a fret to put a finger there; tap it again to lift it off. Tap the top row to switch a string between open (0) and not played (x). Use − and + to move up the neck. Dots show each note's part in the chord (R = root, 3, 5, b7…).</p>
+    </div>
+  </section>
+
   <section class="view" id="view-levels" data-view="levels" hidden>
     <header class="topbar">
       <div class="brand">Sound level</div>
@@ -625,6 +654,7 @@
     <button role="tab" data-tab="setlist" aria-selected="false">Setlist</button>
     <button role="tab" data-tab="tuner" aria-selected="false">Tuner</button>
     <button role="tab" data-tab="lte" aria-selected="false" data-tip="Licking Them Envelopes — timed chord counter &amp; accuracy rater.">LTE</button>
+    <button role="tab" data-tab="wcai" aria-selected="false" data-tip="What chord am I — tap in a shape and get its name.">WCAI</button>
     <button role="tab" data-tab="levels" aria-selected="false">Level</button>
     <button role="tab" data-tab="settings" aria-selected="false">More</button>
   </nav>
