@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.11.0';
+export const VERSION = '1.11.1';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -265,9 +265,9 @@ export function load(){
   state.lteCheckOpen   = o.lteCheckOpen !== false;
   state.lteStrict      = int(o.lteStrict, 1, 5, 3);
   state.wcaiFrets      = Array.isArray(o.wcaiFrets) && o.wcaiFrets.length === 6
-                       ? o.wcaiFrets.map(f => int(f, -1, 19, -1))
+                       ? o.wcaiFrets.map(f => int(f, -1, 22, -1))
                        : [-1, -1, -1, -1, -1, -1];
-  state.wcaiBase       = int(o.wcaiBase, 1, 15, 1);
+  state.wcaiBase       = int(o.wcaiBase, 1, 11, 1);
   state.lteTabShapes   = {};
   if(o.lteTabShapes && typeof o.lteTabShapes === 'object'){
     for(const [k, v] of Object.entries(o.lteTabShapes)){
