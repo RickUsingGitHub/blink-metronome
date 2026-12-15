@@ -6,8 +6,9 @@ import { identifyChord } from './wcai.js';
 import { playChordPreview } from './audio.js';
 import { $ } from './ui.js';
 
-const ROWS = 5;            // frets shown at once
-const TOP_BASE = 15;       // highest first fret the window can start at
+const ROWS = 12;           // frets shown at once (one full octave)
+const TOP_BASE = 11;       // highest first fret the window can start at (shows up to fret 22)
+const MARKERS = new Set([3, 5, 7, 9, 12, 15, 17, 19, 21]);
 
 function frets(){ return state.wcaiFrets; }
 
@@ -24,6 +25,26 @@ function paintBoard(res){
   const f = frets();
   const degreeAt = new Map(res.notes.map(n => [n.idx, n.degree]));
   const noteAt = new Map(res.notes.map(n => [n.idx, n.note]));
+
+  const numCol = document.createElement('div');
+  numCol.className = 'lte-tab-col wcai-num-col';
+  const numTop = document.createElement('div');
+  numTop.className = 'lte-tab-topcell wcai-num-spacer';
+  numCol.appendChild(numTop);
+  const numNut = document.createElement('div');
+  numNut.className = 'lte-tab-nut wcai-num-nut' + (base > 1 ? ' is-up' : '');
+  numCol.appendChild(numNut);
+  for(let r = 0; r < ROWS; r++){
+    const fretNum = base + r;
+    const lbl = document.createElement('div');
+    lbl.className = 'wcai-fret-num' + (MARKERS.has(fretNum) ? ' is-mark' : '');
+    lbl.textContent = String(fretNum);
+    numCol.appendChild(lbl);
+  }
+  const numFoot = document.createElement('div');
+  numFoot.className = 'lte-tab-foot';
+  numCol.appendChild(numFoot);
+  board.appendChild(numCol);
 
   for(let s = 0; s < 6; s++){
     const cur = f[s];
@@ -78,7 +99,7 @@ function paintBoard(res){
 
     board.appendChild(col);
   }
-  $('wcaiPos').textContent = 'fret ' + base;
+  $('wcaiPos').textContent = 'frets ' + base + '–' + (base + ROWS - 1);
   $('wcaiDown').disabled = base <= 1;
   $('wcaiUp').disabled = base >= TOP_BASE;
 }

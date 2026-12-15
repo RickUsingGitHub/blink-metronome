@@ -1,6 +1,6 @@
 /* Offline shell. Bump CACHE when any file below changes. */
 
-const CACHE = 'blink-v1.11.0';
+const CACHE = 'blink-v1.11.1';
 const FILES = [
   './',
   './index.html',
