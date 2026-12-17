@@ -1,7 +1,7 @@
 /* What chord am I: naming chords from fret shapes.
    Run: node tests/wcai.test.js  */
 
-const { identifyChord } = await import('../js/wcai.js');
+const { identifyChord, suggestFingering } = await import('../js/wcai.js');
 
 let pass = 0, fail = 0;
 function check(label, ok, detail){
@@ -62,6 +62,24 @@ r = identifyChord(shape('x32010'));
 check('C shape degrees run R 3 5 R 3', r.notes.map(n => n.degree).join(' ') === 'R 3 5 R 3', r.notes.map(n => n.degree).join(' '));
 r = identifyChord(shape('022030'));
 check('Em7 also offers G6/E', r.alternatives.some(a => a.name === 'G6/E'), r.alternatives.map(a => a.name).join(', '));
+
+console.log('\nSuggested fingering');
+const fstr = tab => {
+  const f = suggestFingering(shape(tab));
+  return f ? f.fingers.map(x => x || '-').join('') : 'none';
+};
+check('C (x32010) -> -32-1-', fstr('x32010') === '-32-1-', fstr('x32010'));
+check('Am (x02210) -> --231-', fstr('x02210') === '--231-', fstr('x02210'));
+check('D (xx0232) -> ---132', fstr('xx0232') === '---132', fstr('xx0232'));
+check('G (320003) -> 21---3', fstr('320003') === '21---3', fstr('320003'));
+check('F barre (133211) -> 134211', fstr('133211') === '134211', fstr('133211'));
+check('Fm barre (133111) -> 134111', fstr('133111') === '134111', fstr('133111'));
+check('Bm barre (x24432) -> -13421', fstr('x24432') === '-13421', fstr('x24432'));
+check('Dm7 mini-barre (xx0211) -> ---211', fstr('xx0211') === '---211', fstr('xx0211'));
+check('C5 power (x355xx) -> -134--', fstr('x355xx') === '-134--', fstr('x355xx'));
+check('B7 (x21202) -> -213-4', fstr('x21202') === '-213-4', fstr('x21202'));
+check('empty shape has no fingering', suggestFingering(shape('xxxxxx')) === null);
+check('impossible stretch flagged unplayable', suggestFingering([1, 9, -1, -1, -1, -1]).playable === false);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if(fail) process.exit(1);

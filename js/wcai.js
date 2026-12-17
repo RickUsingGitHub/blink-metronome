@@ -160,3 +160,82 @@ export function identifyChord(frets){
   }
   return { kind: best.extras.length ? 'unknown' : 'chord', name: main.name, full: main.full, notes, alternatives };
 }
+
+/* Suggested left-hand fingering for a shape: 1=index, 2=middle, 3=ring, 4=pinky.
+   Returns null when no frets are pressed (empty or all open), otherwise
+   { fingers: number[6] (0 = open/muted), barre: { fret, from, to } | null, playable, note }. */
+export function suggestFingering(frets){
+  const fretted = [];
+  for(let i = 0; i < 6; i++){
+    if(frets[i] > 0) fretted.push({ idx: i, fret: frets[i] });
+  }
+  if(!fretted.length) return null;
+
+  const minFret = Math.min(...fretted.map(n => n.fret));
+  const maxFret = Math.max(...fretted.map(n => n.fret));
+  const span = maxFret - minFret;
+  if(span > 5){
+    return { fingers: [0, 0, 0, 0, 0, 0], barre: null, playable: false, note: 'Stretch is too wide for one hand' };
+  }
+
+  const atMin = fretted.filter(n => n.fret === minFret);
+  const above = fretted.filter(n => n.fret > minFret);
+  const openBetween = (a, b) => {
+    for(let i = a + 1; i < b; i++) if(frets[i] === 0) return true;
+    return false;
+  };
+
+  /* Decide whether finger 1 barres minFret:
+     - required whenever more than 4 strings are fretted;
+     - also used for a mini-barre on adjacent treble strings (e.g. Dm7 xx0211)
+       when higher frets are also played. */
+  let barre = null;
+  let barredIdxs = new Set();
+  const adjacentTreble = atMin.length >= 2 && above.length >= 1 &&
+    atMin[0].idx >= 3 && atMin[atMin.length - 1].idx - atMin[0].idx === atMin.length - 1;
+
+  if(atMin.length >= 2 && (fretted.length > 4 || adjacentTreble)){
+    const from = atMin[0].idx, to = atMin[atMin.length - 1].idx;
+    if(!openBetween(from, to)){
+      barre = { fret: minFret, from, to };
+      atMin.forEach(n => barredIdxs.add(n.idx));
+    }else if(fretted.length > 4){
+      // try a partial treble barre if an open bass/middle string blocks a full barre
+      const treble = atMin.filter(n => n.idx >= 3);
+      if(treble.length >= 2 && !openBetween(treble[0].idx, treble[treble.length - 1].idx)){
+        barre = { fret: minFret, from: treble[0].idx, to: treble[treble.length - 1].idx };
+        treble.forEach(n => barredIdxs.add(n.idx));
+      }
+    }
+  }
+
+  const rest = fretted.filter(n => !barredIdxs.has(n.idx))
+    .sort((a, b) => a.fret - b.fret || a.idx - b.idx);
+
+  const fingers = [0, 0, 0, 0, 0, 0];
+  barredIdxs.forEach(i => { fingers[i] = 1; });
+
+  const firstFree = barre ? 2 : 1;
+  const slots = 4 - firstFree + 1;
+  if(rest.length > slots){
+    return { fingers: [0, 0, 0, 0, 0, 0], barre: null, playable: false, note: 'Needs more than 4 fingers' };
+  }
+
+  let next = firstFree;
+  for(let k = 0; k < rest.length; k++){
+    const n = rest[k];
+    const left = rest.length - k;
+    /* One-finger-per-fret preference: if there is a fret gap (e.g. power chords
+       or Fm barre) and enough fingers remain, skip ahead to the natural finger. */
+    const ideal = 1 + (n.fret - minFret);
+    if(ideal > next && ideal + left - 1 <= 4) next = ideal;
+    fingers[n.idx] = next++;
+  }
+
+  let note = '';
+  if(barre){
+    const sFrom = 6 - barre.from, sTo = 6 - barre.to;
+    note = 'Barre fret ' + barre.fret + ' (strings ' + sFrom + '–' + sTo + ') with finger 1';
+  }
+  return { fingers, barre, playable: true, note };
+}

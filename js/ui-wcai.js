@@ -2,9 +2,9 @@
 
 import { state, save, clamp } from './store.js';
 import { STANDARD_STRINGS, fretsToVoicing } from './chord.js';
-import { identifyChord } from './wcai.js';
+import { identifyChord, suggestFingering } from './wcai.js';
 import { playChordPreview } from './audio.js';
-import { $ } from './ui.js';
+import { $, segment, segmentSet } from './ui.js';
 
 const ROWS = 12;           // frets shown at once (one full octave)
 const TOP_BASE = 11;       // highest first fret the window can start at (shows up to fret 22)
@@ -18,13 +18,14 @@ function setFrets(next){
   paint();
 }
 
-function paintBoard(res){
+function paintBoard(res, fing){
   const board = $('wcaiBoard');
   board.textContent = '';
   const base = state.wcaiBase;
   const f = frets();
   const degreeAt = new Map(res.notes.map(n => [n.idx, n.degree]));
   const noteAt = new Map(res.notes.map(n => [n.idx, n.note]));
+  const showFingers = state.wcaiDots === 'fingers';
 
   const numCol = document.createElement('div');
   numCol.className = 'lte-tab-col wcai-num-col';
@@ -77,8 +78,10 @@ function paintBoard(res){
       cell.setAttribute('aria-label', 'String ' + info.string + ', fret ' + fretNum);
       if(cur === fretNum){
         const dot = document.createElement('span');
-        dot.className = 'lte-tab-dot';
-        dot.textContent = degreeAt.get(s) || String(fretNum);
+        const fin = fing && fing.playable ? fing.fingers[s] : 0;
+        const isBarre = !!(showFingers && fing && fing.barre && cur === fing.barre.fret && fin === 1);
+        dot.className = 'lte-tab-dot' + (isBarre ? ' is-barre' : '');
+        dot.textContent = (showFingers && fin) ? String(fin) : (degreeAt.get(s) || String(fretNum));
         cell.appendChild(dot);
       }
       cell.addEventListener('click', () => {
@@ -105,18 +108,30 @@ function paintBoard(res){
 }
 
 function paint(){
-  const res = identifyChord(frets());
+  const f = frets();
+  const res = identifyChord(f);
+  const fing = suggestFingering(f);
   $('wcaiName').textContent = res.name;
   $('wcaiName').dataset.kind = res.kind;
   $('wcaiFull').textContent = res.full;
-  $('wcaiTab').textContent = frets().map(x => x < 0 ? 'x' : x > 9 ? '(' + x + ')' : String(x)).join('');
+  $('wcaiTab').textContent = f.map(x => x < 0 ? 'x' : x > 9 ? '(' + x + ')' : String(x)).join('');
+  const fel = $('wcaiFingers');
+  if(!fing){
+    fel.textContent = '';
+  }else if(!fing.playable){
+    fel.textContent = 'Fingering: ' + fing.note;
+  }else{
+    const seq = fing.fingers.map(x => x ? String(x) : '—').join(' ');
+    fel.textContent = 'Suggested fingering: ' + seq + (fing.note ? ' · ' + fing.note : '');
+  }
   const alt = $('wcaiAlt');
   alt.textContent = res.alternatives.length
     ? 'Can also be named: ' + res.alternatives.map(a => a.name).join(' · ')
     : '';
   alt.title = res.alternatives.map(a => a.name + ' — ' + a.full).join('\n');
   $('wcaiPlay').disabled = !res.notes.length;
-  paintBoard(res);
+  segmentSet($('wcaiDotsSeg'), 'wcaidots', state.wcaiDots);
+  paintBoard(res, fing);
 }
 
 function moveWindow(delta){
@@ -130,5 +145,10 @@ export function initWcai(){
   $('wcaiPlay').addEventListener('click', () => playChordPreview(fretsToVoicing(frets(), state.a4)));
   $('wcaiDown').addEventListener('click', () => moveWindow(-1));
   $('wcaiUp').addEventListener('click', () => moveWindow(1));
+  segment($('wcaiDotsSeg'), 'wcaidots', v => {
+    state.wcaiDots = v === 'degrees' ? 'degrees' : 'fingers';
+    save();
+    paint();
+  });
   paint();
 }

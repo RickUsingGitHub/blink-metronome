@@ -543,6 +543,7 @@
       <div class="wcai-name" id="wcaiName">—</div>
       <div class="wcai-full" id="wcaiFull"></div>
       <div class="wcai-tab" id="wcaiTab"></div>
+      <div class="wcai-fingers" id="wcaiFingers"></div>
       <div class="wcai-alt" id="wcaiAlt"></div>
     </div>
 
@@ -554,8 +555,12 @@
         <span class="lbl wcai-pos" id="wcaiPos">frets 1–12</span>
         <button class="step sm" id="wcaiUp" type="button" aria-label="Move up the neck">+</button>
       </div>
+      <div class="seg wcai-dots" id="wcaiDotsSeg" role="group" aria-label="Dot labels">
+        <button type="button" data-wcaidots="fingers" aria-pressed="true">Fingers (1–4)</button>
+        <button type="button" data-wcaidots="degrees">Degrees (R, 3, 5…)</button>
+      </div>
       <div class="lte-tab-board wcai-board" id="wcaiBoard" aria-label="Fretboard"></div>
-      <p class="hint">Tap a fret to put a finger there; tap it again to lift it off. Tap the top row to switch a string between open (0) and not played (x). Use − and + to move up the neck. Dots show each note's part in the chord (R = root, 3, 5, b7…).</p>
+      <p class="hint">Tap a fret to put a finger there; tap it again to lift it off. Tap the top row to switch a string between open (0) and not played (x). Use − and + to move up the neck. Fingers: 1 = index, 2 = middle, 3 = ring, 4 = pinky.</p>
     </div>
   </section>
 
