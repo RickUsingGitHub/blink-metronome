@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.11.1';
+export const VERSION = '1.12.0';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -150,7 +150,7 @@ function defaults(){
     lteStrict:3,              // grading strictness, 1 gentle … 5 pitch perfect (strictness.js)
     lists:[{ id:'L1', name:'My setlist', auto:false, bars:8, songs:[] }],
     listIdx:0, songIdx:null,
-    wcaiFrets:[-1, -1, -1, -1, -1, -1], wcaiBase:1,   // What chord am I: the shape being named
+    wcaiFrets:[-1, -1, -1, -1, -1, -1], wcaiBase:1, wcaiDots:'fingers',   // What chord am I: the shape being named
     stats:{ day:today(), today:0 }
   };
 }
@@ -268,6 +268,7 @@ export function load(){
                        ? o.wcaiFrets.map(f => int(f, -1, 22, -1))
                        : [-1, -1, -1, -1, -1, -1];
   state.wcaiBase       = int(o.wcaiBase, 1, 11, 1);
+  state.wcaiDots       = o.wcaiDots === 'degrees' ? 'degrees' : 'fingers';
   state.lteTabShapes   = {};
   if(o.lteTabShapes && typeof o.lteTabShapes === 'object'){
     for(const [k, v] of Object.entries(o.lteTabShapes)){

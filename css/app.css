@@ -465,8 +465,10 @@ details.acc[open] .sum-val{display:none}
 .wcai-name[data-kind="empty"],.wcai-name[data-kind="unknown"],.wcai-name[data-kind="interval"]{color:var(--dim)}
 .wcai-full{margin-top:4px;font-size:.92rem;color:var(--fg);line-height:1.4}
 .wcai-tab{margin-top:6px;font-size:.8rem;color:var(--faint);letter-spacing:.2em;font-variant-numeric:tabular-nums}
+.wcai-fingers{margin-top:6px;font-size:.82rem;color:var(--fg);font-variant-numeric:tabular-nums}
 .wcai-alt{margin-top:6px;font-size:.8rem;color:var(--dim)}
-.wcai-alt:empty,.wcai-full:empty{display:none}
+.wcai-alt:empty,.wcai-full:empty,.wcai-fingers:empty{display:none}
+.wcai-dots{margin-bottom:10px}
 .wcai-pos{min-width:78px;text-align:center}
 .wcai-board{grid-template-columns:26px repeat(6,1fr);max-width:440px;margin:0 auto;gap:4px}
 .wcai-board .lte-tab-topcell{height:36px;font-size:1rem}
@@ -474,6 +476,7 @@ details.acc[open] .sum-val{display:none}
 .wcai-board .lte-tab-nut.is-up{height:1px;opacity:.3}
 .wcai-board .lte-tab-fretcell{height:40px}
 .wcai-board .lte-tab-dot{width:28px;height:28px;font-size:.76rem}
+.wcai-board .lte-tab-dot.is-barre{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
 .wcai-board .lte-tab-foot{font-size:.74rem;margin-top:5px}
 .wcai-board .lte-tab-foot b{font-size:.9rem}
 .wcai-num-spacer{pointer-events:none}
