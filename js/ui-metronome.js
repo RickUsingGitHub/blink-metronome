@@ -96,9 +96,9 @@ function initDial(){
   dial.addEventListener('pointercancel', end);
   dial.addEventListener('keydown', ev => {
     const big = ev.shiftKey ? 10 : 1;
-    if(ev.key === 'ArrowUp' || ev.key === 'ArrowRight'){ ev.preventDefault(); setBpm(state.bpm + big); }
-    else if(ev.key === 'ArrowDown' || ev.key === 'ArrowLeft'){ ev.preventDefault(); setBpm(state.bpm - big); }
-    else if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openBpmPad(); }
+    if(ev.key === 'ArrowUp' || ev.key === 'ArrowRight'){ ev.preventDefault(); ev.stopPropagation(); setBpm(state.bpm + big); }
+    else if(ev.key === 'ArrowDown' || ev.key === 'ArrowLeft'){ ev.preventDefault(); ev.stopPropagation(); setBpm(state.bpm - big); }
+    else if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); ev.stopPropagation(); openBpmPad(); }
   });
 }
 
@@ -580,12 +580,16 @@ export function initMetronome(){
   });
 
   /* engine feedback */
+  let lastTimeStr = '0:00';
   bus.on('beat', e => { if(e.down){ markBeat(e.beat); updateReadout(e); } });
   bus.on('bpm', v => setBpm(v, true));
   bus.on('stats', updateStats);
-  bus.on('tick', e => { $('roTime').textContent = fmtTime(e.elapsed); });
+  bus.on('tick', e => {
+    const s = fmtTime(e.elapsed);
+    if(s !== lastTimeStr){ lastTimeStr = s; $('roTime').textContent = s; }
+  });
   bus.on('stop', () => { markBeat(-1); updateStats(); });
-  bus.on('start', () => { $('roTime').textContent = '0:00'; });
+  bus.on('start', () => { lastTimeStr = '0:00'; $('roTime').textContent = '0:00'; });
 
   refreshMetronome();
 }

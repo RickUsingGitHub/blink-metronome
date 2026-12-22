@@ -11,7 +11,8 @@
 const TARGET_SR = 12000;
 const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 
-let scratch = null, nsdf = null;
+let scratch = null, nsdf = null, sqSum = null;
+let refX = null, refSq = null, refVals = null;
 
 export function detectPitch(input, sampleRate, opts){
   const o = opts || {};
@@ -49,17 +50,20 @@ export function detectPitch(input, sampleRate, opts){
   const maxLag = Math.min(N - 2, Math.ceil(sr / minHz));
   if(maxLag <= minLag + 2) return { hz: 0, clarity: 0, rms };
 
-  /* ---- normalised square difference ---- */
+  /* ---- normalised square difference (O(1) denominator via prefix sums) ---- */
+  if(!sqSum || sqSum.length < N + 1) sqSum = new Float64Array(N + 1);
+  sqSum[0] = 0;
+  for(let i = 0; i < N; i++) sqSum[i + 1] = sqSum[i] + x[i] * x[i];
+  const totalSq = sqSum[N];
+
   if(!nsdf || nsdf.length < maxLag + 2) nsdf = new Float32Array(maxLag + 2);
   const n = nsdf;
-  for(let tau = 0; tau <= maxLag; tau++){
-    let ac = 0, m = 0;
+  n[0] = totalSq > 0 ? 1 : 0;
+  for(let tau = 1; tau <= maxLag; tau++){
+    let ac = 0;
     const lim = N - tau;
-    for(let i = 0; i < lim; i++){
-      const a = x[i], b = x[i + tau];
-      ac += a * b;
-      m += a * a + b * b;
-    }
+    for(let i = 0; i < lim; i++) ac += x[i] * x[i + tau];
+    const m = sqSum[lim] + (totalSq - sqSum[tau]);
     n[tau] = m > 0 ? (2 * ac) / m : 0;
   }
 
@@ -110,16 +114,25 @@ function refine(input, sampleRate, hz, dc){
   const hi = Math.min(len - 2, Math.ceil(L * 1.03) + 1);
   if(hi <= lo + 2) return hz;
 
+  if(!refX || refX.length < len) refX = new Float32Array(len);
+  if(!refSq || refSq.length < len + 1) refSq = new Float64Array(len + 1);
+  refSq[0] = 0;
+  for(let i = 0; i < len; i++){
+    const v = input[i] - dc;
+    refX[i] = v;
+    refSq[i + 1] = refSq[i] + v * v;
+  }
+  const totalSq = refSq[len];
+
+  const need = hi - lo + 2;
+  if(!refVals || refVals.length < need) refVals = new Float32Array(need);
+  const vals = refVals;
   let best = -Infinity, bestTau = -1;
-  const vals = new Float32Array(hi - lo + 2);
   for(let tau = lo; tau <= hi; tau++){
-    let ac = 0, m = 0;
+    let ac = 0;
     const lim = len - tau;
-    for(let i = 0; i < lim; i++){
-      const a = input[i] - dc, b = input[i + tau] - dc;
-      ac += a * b;
-      m += a * a + b * b;
-    }
+    for(let i = 0; i < lim; i++) ac += refX[i] * refX[i + tau];
+    const m = refSq[lim] + (totalSq - refSq[tau]);
     const v = m > 0 ? (2 * ac) / m : 0;
     vals[tau - lo] = v;
     if(v > best){ best = v; bestTau = tau; }
@@ -127,9 +140,10 @@ function refine(input, sampleRate, hz, dc){
   if(bestTau < 0) return hz;
 
   const i = bestTau - lo;
+  const count = hi - lo + 1;
   const y1 = i > 0 ? vals[i - 1] : vals[i];
   const y2 = vals[i];
-  const y3 = vals[i + 1] !== undefined ? vals[i + 1] : vals[i];
+  const y3 = i + 1 < count ? vals[i + 1] : vals[i];
   const d = y1 + y3 - 2 * y2;
   const lag = d !== 0 ? bestTau - 0.5 * (y3 - y1) / d : bestTau;
   const out = sampleRate / lag;

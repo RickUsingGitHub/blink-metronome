@@ -4,7 +4,7 @@
    frets[] runs low E (index 0, string 6) to high E (index 5, string 1);
    -1 means the string is not played, 0 open, n the fret held. */
 
-import { STANDARD_STRINGS } from './chord.js';
+import { STANDARD_STRINGS, CHORD_TAB_PRESETS, getChord, parseChordName } from './chord.js';
 
 /* Spelled the way guitarists usually write them. */
 const SPELL = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -89,15 +89,17 @@ function describe(c, bassPc){
   const name = spell(c.root) + c.t.s + (c.root !== bassPc ? '/' + spell(bassPc) : '');
   const parts = [spell(c.root) + ' ' + c.t.n];
   if(c.root !== bassPc){
-    const deg = c.t.d[c.t.iv.indexOf((bassPc - c.root + 12) % 12)];
+    const k = c.t.iv.indexOf((bassPc - c.root + 12) % 12);
+    const deg = k >= 0 ? c.t.d[k] : '';
     parts.push(inversion(deg, spell(bassPc)));
   }
   if(c.missing.length){
     parts.push('no ' + c.missing.map(i => c.t.d[c.t.iv.indexOf(i)]).join(' or ') +
       (c.missing.length === 1 && c.missing[0] === 7 ? ' (often left out)' : ''));
   }
-  if(c.extras.length) parts.push('plus an extra ' + c.extras.map(spell).join(', '));
-  return { name: c.extras.length ? name + ' (+' + c.extras.map(spell).join(',') + ')' : name, full: parts.join(' · ') };
+  const extraOthers = c.extras.filter(pc => pc !== bassPc);
+  if(extraOthers.length) parts.push('plus an extra ' + extraOthers.map(spell).join(', '));
+  return { name: extraOthers.length ? name + ' (+' + extraOthers.map(spell).join(',') + ')' : name, full: parts.join(' · ') };
 }
 
 /* frets → { kind, name, full, notes, alternatives }
@@ -236,6 +238,205 @@ export function suggestFingering(frets){
   if(barre){
     const sFrom = 6 - barre.from, sTo = 6 - barre.to;
     note = 'Barre fret ' + barre.fret + ' (strings ' + sFrom + '–' + sTo + ') with finger 1';
+    if(barre.to < 5 && frets[barre.to + 1] === 0){
+      note += ' · keep string ' + (6 - (barre.to + 1)) + ' open';
+    }
   }
   return { fingers, barre, playable: true, note };
+}
+
+/* ---------- reverse lookup: chord name → playable guitar voicings ---------- */
+const NOTE_PC = {
+  C:0, 'B#':0, 'C#':1, DB:1, D:2, 'D#':3, EB:3, E:4, FB:4,
+  F:5, 'E#':5, 'F#':6, GB:6, G:7, 'G#':8, AB:8, A:9, 'A#':10, BB:10, B:11, CB:11
+};
+const POWER_TYPE = { s:'5', n:'power chord', iv:[0,7], d:['R','5'], opt:[], c:0 };
+
+export function parseWcaiQuery(raw){
+  if(!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if(!trimmed) return null;
+  const slashIdx = trimmed.indexOf('/');
+  let mainPart = trimmed, bassPc = null;
+  // distinguish slash bass (C/E, D/F#) from 6/9
+  if(slashIdx > 0 && !/6\/9$/i.test(trimmed)){
+    mainPart = trimmed.slice(0, slashIdx).trim();
+    const bm = /^([A-Ga-g])([#b♯♭]?)$/.exec(trimmed.slice(slashIdx + 1).trim());
+    if(!bm) return null;
+    const bAcc = bm[2] === '♯' ? '#' : (bm[2] === '♭' || bm[2] === 'b') ? 'B' : bm[2].toUpperCase();
+    bassPc = NOTE_PC[bm[1].toUpperCase() + bAcc];
+    if(bassPc === undefined) return null;
+  }
+  const m = /^([A-Ga-g])([#b♯♭]?)\s*(.*)$/.exec(mainPart);
+  if(!m) return null;
+  const acc = m[2] === '♯' ? '#' : (m[2] === '♭' || m[2] === 'b') ? 'B' : m[2].toUpperCase();
+  const root = NOTE_PC[m[1].toUpperCase() + acc];
+  if(root === undefined) return null;
+
+  let q = m[3].trim();
+  const ql = q.toLowerCase();
+  let type = null;
+  if(ql === '5' || ql === 'power'){
+    type = POWER_TYPE;
+  }else{
+    const alias = ql
+      .replace(/^(?:major|maj)$/, '')
+      .replace(/^(?:minor|min|-)$/, 'm')
+      .replace(/^(?:major7|Δ7|Δ)$/, 'maj7')
+      .replace(/^(?:minor7|min7|-7)$/, 'm7')
+      .replace(/^(?:minmaj7|m\(maj7\)|mmaj7)$/, 'mMaj7')
+      .replace(/^(?:dom7|7th)$/, '7')
+      .replace(/^(?:sus)$/, 'sus4')
+      .replace(/^(?:o|°|diminished)$/, 'dim')
+      .replace(/^(?:o7|°7)$/, 'dim7')
+      .replace(/^(?:ø|ø7|min7b5|m7-5)$/, 'm7b5')
+      .replace(/^(?:\+|augmented)$/, 'aug')
+      .replace(/^(?:\+7|7#5)$/, 'aug7')
+      .replace(/^(?:min6|minor6)$/, 'm6')
+      .replace(/^(?:min9|minor9)$/, 'm9')
+      .replace(/^(?:min11|minor11)$/, 'm11')
+      .replace(/^(?:major9|Δ9)$/, 'maj9')
+      .replace(/^(?:minadd9|m\(add9\))$/, 'madd9');
+    if(q === 'M') type = TYPES[0];
+    else type = TYPES.find(t => t.s.toLowerCase() === alias.toLowerCase());
+  }
+  if(!type) return null;
+
+  const bass = bassPc !== null ? bassPc : root;
+  const name = spell(root) + type.s + (bass !== root ? '/' + spell(bass) : '');
+  const pcs = type.iv.map(i => (root + i) % 12);
+  if(!pcs.includes(bass)) pcs.push(bass);
+  const req = type.iv.filter(i => !type.opt.includes(i)).map(i => (root + i) % 12);
+  if(!req.includes(bass)) req.push(bass);
+  return { root, bass, type, name, pcs, req };
+}
+
+function voicingScore(frets, q, fing){
+  const active = frets.filter(f => f >= 0);
+  const pos = frets.filter(f => f > 0);
+  const minF = pos.length ? Math.min(...pos) : 0;
+  const maxF = pos.length ? Math.max(...pos) : 0;
+  const span = pos.length ? maxF - minF : 0;
+  const opens = frets.filter(f => f === 0).length;
+
+  // count internal muted strings (awkward to strum)
+  let first = frets.findIndex(f => f >= 0);
+  let last = 5; while(last >= 0 && frets[last] < 0) last--;
+  let innerMutes = 0;
+  for(let i = first + 1; i < last; i++) if(frets[i] < 0) innerMutes++;
+
+  // check how many chord intervals are present
+  const hitPcs = new Set();
+  for(let i = 0; i < 6; i++) if(frets[i] >= 0) hitPcs.add((STANDARD_STRINGS[i].midi + frets[i]) % 12);
+  const fullBonus = q.type.iv.every(iv => hitPcs.has((q.root + iv) % 12)) ? 18 : 0;
+
+  let sc = 100 + fullBonus + active.length * 5 + opens * 6;
+  sc -= minF * 3.5 + span * 5 + innerMutes * 35;
+  if(fing.barre) sc -= 8;
+  return sc;
+}
+
+export function findVoicings(query, limit = 6){
+  const q = typeof query === 'string' ? parseWcaiQuery(query) : query;
+  if(!q) return [];
+
+  const seen = new Set();
+  const out = [];
+  const addCandidate = (frets, label, bonus = 0) => {
+    const key = frets.join(',');
+    if(seen.has(key)) return;
+    const notes = shapeNotes(frets);
+    if(!notes.length || notes[0].pc !== q.bass) return;
+    const hitPcs = new Set(notes.map(n => n.pc));
+    if(!q.req.every(pc => hitPcs.has(pc))) return;
+    if(notes.some(n => !q.pcs.includes(n.pc))) return;
+    const fing = suggestFingering(frets);
+    if(fing && !fing.playable) return;
+    seen.add(key);
+    const pos = frets.filter(f => f > 0);
+    const minF = pos.length ? Math.min(...pos) : 0;
+    const autoLabel = label || (minF <= 1 && frets.includes(0) ? 'Open' : 'Fret ' + Math.max(1, minF));
+    out.push({
+      name: q.name,
+      label: autoLabel,
+      frets: frets.slice(),
+      fingering: fing,
+      score: voicingScore(frets, q, fing || { barre: null }) + bonus
+    });
+  };
+
+  /* 1. Prefer Blink's curated presets when available. */
+  const cKey = (getChord(q.name) || {}).id;
+  if(cKey && CHORD_TAB_PRESETS[cKey] && q.bass === q.root){
+    CHORD_TAB_PRESETS[cKey].forEach((p, idx) => addCandidate(p.frets, p.name, 45 - idx * 4));
+  }
+
+  /* 2. Search compact playable shapes across positions 0..10. */
+  const pcSet = new Set(q.pcs);
+  for(let win = 0; win <= 10; win++){
+    const lo = win === 0 ? 1 : win;
+    const hi = lo + 3;
+    // valid fret options per string within this 4-fret window (+ open when win === 0)
+    const opts = [];
+    for(let s = 0; s < 6; s++){
+      const o = [-1];
+      if(win === 0 && pcSet.has(STANDARD_STRINGS[s].midi % 12)) o.push(0);
+      for(let f = lo; f <= hi; f++){
+        if(pcSet.has((STANDARD_STRINGS[s].midi + f) % 12)) o.push(f);
+      }
+      opts.push(o);
+    }
+
+    // Try bass on string 6 (idx 0), 5 (idx 1), or 4 (idx 2), contiguous upper strings
+    for(let bassStr = 0; bassStr <= 2; bassStr++){
+      const bassFrets = opts[bassStr].filter(f => f >= 0 && (STANDARD_STRINGS[bassStr].midi + f) % 12 === q.bass);
+      for(const bf of bassFrets){
+        const cur = [-1, -1, -1, -1, -1, -1];
+        cur[bassStr] = bf;
+        const fill = s => {
+          if(s === 6){
+            addCandidate(cur, null, 0);
+            return;
+          }
+          // keep upper strings contiguous (or allow muting high strings for power/4-str shapes)
+          for(const f of opts[s]){
+            if(f < 0 && s < 4 && q.type !== POWER_TYPE) continue;   // avoid awkward middle-string gaps
+            cur[s] = f;
+            fill(s + 1);
+          }
+        };
+        fill(bassStr + 1);
+      }
+    }
+  }
+
+  out.sort((a, b) => b.score - a.score);
+  // keep distinct positions so the user sees varied shapes up the neck
+  const picked = [];
+  for(const v of out){
+    if(picked.length >= limit) break;
+    const pos = v.frets.filter(f => f > 0);
+    const minF = pos.length ? Math.min(...pos) : 0;
+    const samePos = picked.filter(p => {
+      const pp = p.frets.filter(f => f > 0);
+      return (pp.length ? Math.min(...pp) : 0) === minF;
+    }).length;
+    if(samePos >= 2 && out.length > limit) continue;
+    picked.push(v);
+  }
+  return picked.map(({ name, label, frets, fingering }) => ({ name, label, frets, fingering }));
+}
+
+/* Map any WCAI shape to a chord ID that LTE's detector understands. */
+export function lteChordIdFor(frets){
+  const res = identifyChord(frets);
+  if(res.kind !== 'chord' && res.kind !== 'power') return null;
+  const baseName = res.name.split('/')[0].replace(/\s*\(.*/, '');
+  const exact = parseChordName(baseName);
+  if(exact) return { id: exact.id, exact: exact.id === res.name, label: res.name };
+  // Fall back to major/minor triad of the detected root so custom frets still grade cleanly in LTE
+  const m = /^([A-G][#b]?)(m?)/.exec(baseName);
+  if(!m) return null;
+  const fb = parseChordName(m[1] + (m[2] === 'm' && !/^maj/i.test(baseName.slice(m[1].length)) ? 'm' : ''));
+  return fb ? { id: fb.id, exact: false, label: res.name } : null;
 }

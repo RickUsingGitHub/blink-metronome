@@ -122,22 +122,19 @@ const LEVELS = {
   sub:    { gain: 0.20, pitch: 1.25 }
 };
 
-function playClick(time, kind, beat){
-  if(!state.soundOn) return;
+function playClick(time, kind, beat, soundIdOverride, forceSound){
+  if(!forceSound && !state.soundOn) return;
   const lv = LEVELS[kind] || LEVELS.on;
   const v = (state.vol / 100) * (beat === undefined ? 1 : beatGain(beat));
   if(v <= 0) return;
-  const fn = SYNTH[state.soundId] || SYNTH.woodblock;
+  const fn = SYNTH[soundIdOverride || state.soundId] || SYNTH.woodblock;
   try{ fn(time, Math.min(1.4, v * lv.gain * 0.9), lv.pitch); }
   catch(err){ /* a dropped click must never stop the transport */ }
 }
 
 export function previewSound(soundId, kind, beat){
   resume().then(() => {
-    const keep = state.soundId, keepOn = state.soundOn;
-    state.soundId = soundId; state.soundOn = true;
-    playClick(audioCtx().currentTime + 0.02, kind || 'accent', beat);
-    state.soundId = keep; state.soundOn = keepOn;
+    playClick(audioCtx().currentTime + 0.02, kind || 'accent', beat, soundId, true);
   });
 }
 
@@ -164,12 +161,15 @@ export function playChordPreview(notes){
 }
 
 /* ---------- transport ---------- */
-let running = false, timer = null, raf = null;
+let running = false, starting = false, runSeq = 0, timer = null, raf = null;
 let queue = [];
 let beatIdx = 0, offIdx = 0, barIdx = 0, beatStart = 0;
 let startedAt = 0, lastStatFlush = 0;
 let rampBarCount = 0;
 let lastShownBar = null;
+let clickMutedBySync = false;
+
+export function setSyncSilent(silent){ clickMutedBySync = !!silent; }
 
 function beatDur(){
   const spb = 60 / state.bpm;
@@ -219,9 +219,15 @@ function schedule(){
     const mode = countingIn ? (beatIdx === 0 ? 'accent' : 'on') : (state.pattern[beatIdx] || 'on');
     const muted = !countingIn && isMutedBar(barIdx);
 
+    if(down){
+      bus.emit('beat:sched', { t, beat: beatIdx, bar: barIdx, muted, countingIn });
+    }
+
     if(mode !== 'off'){
       // 'flash' is the silent-but-visible beat; everything else sounds
-      if(!muted && !rest && mode !== 'flash') playClick(t, down ? mode : 'sub', countingIn ? undefined : beatIdx);
+      if(!muted && !rest && mode !== 'flash' && !clickMutedBySync){
+        playClick(t, down ? mode : 'sub', countingIn ? undefined : beatIdx);
+      }
       const flashes = !rest && !(muted && state.gapFlash) && (down || state.subFlash);
       queue.push({
         t,
@@ -284,19 +290,23 @@ function addPractice(sec){
 }
 
 export const engine = {
-  get running(){ return running; },
+  get running(){ return running || starting; },
   get elapsed(){ return running && ctx ? ctx.currentTime - startedAt : 0; },
 
   start(){
-    if(running) return;
+    if(running || starting) return;
+    starting = true;
+    const seq = ++runSeq;
     audioCtx();
     resume().then(() => {
+      if(seq !== runSeq || !starting) return;
+      starting = false;
       queue = [];
       beatIdx = 0; offIdx = 0;
       barIdx = -state.countIn;
       rampBarCount = 0;
       lastShownBar = null;
-      beatStart = ctx.currentTime + 0.12;
+      beatStart = ctx.currentTime + 0.08;
       startedAt = ctx.currentTime;
       lastStatFlush = 0;
       running = true;
@@ -308,13 +318,16 @@ export const engine = {
   },
 
   stop(){
-    if(!running) return;
+    if(!running && !starting) return;
+    runSeq++;
+    const wasRunning = running;
     running = false;
+    starting = false;
     if(timer) clearInterval(timer);
     timer = null;
     if(raf) cancelAnimationFrame(raf);
     raf = null;
-    addPractice((ctx ? ctx.currentTime - startedAt : 0) - lastStatFlush);
+    if(wasRunning) addPractice((ctx ? ctx.currentTime - startedAt : 0) - lastStatFlush);
     queue = [];
     bus.emit('stop');
   },

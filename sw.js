@@ -1,6 +1,6 @@
 /* Offline shell. Bump CACHE when any file below changes. */
 
-const CACHE = 'blink-v1.12.0';
+const CACHE = 'blink-v2.0.0';
 const FILES = [
   './',
   './index.html',
@@ -24,6 +24,11 @@ const FILES = [
   './js/ui-levels.js',
   './js/wcai.js',
   './js/ui-wcai.js',
+  './js/timing.js',
+  './js/ui-pocket.js',
+  './js/tab.js',
+  './js/ui-tab.js',
+  './icons/favicon-32.png',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -99,7 +104,7 @@ self.addEventListener('fetch', ev => {
       fetch(req.url, { cache:'no-cache', credentials:'same-origin' })
         .then(res => put(req, res))
         .catch(() => caches.match(req, { ignoreSearch:true })
-          .then(hit => hit || caches.match('./index.html')))
+          .then(hit => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
     );
     return;
   }

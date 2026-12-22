@@ -23,3 +23,6 @@ jobs:
       - run: node tests/lte-sets.test.js
       - run: node tests/check.test.js
       - run: node tests/strictness.test.js
+      - run: node tests/wcai.test.js
+      - run: node tests/timing.test.js
+      - run: node tests/tab.test.js

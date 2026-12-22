@@ -122,16 +122,22 @@ function act(what, i){
     [list.songs[i - 1], list.songs[i]] = [list.songs[i], list.songs[i - 1]];
     if(state.songIdx === i) state.songIdx = i - 1;
     else if(state.songIdx === i - 1) state.songIdx = i;
+    if(editing === i) editing = i - 1;
+    else if(editing === i - 1) editing = i;
   }else if(what === 'down' && i < list.songs.length - 1){
     [list.songs[i + 1], list.songs[i]] = [list.songs[i], list.songs[i + 1]];
     if(state.songIdx === i) state.songIdx = i + 1;
     else if(state.songIdx === i + 1) state.songIdx = i;
+    if(editing === i) editing = i + 1;
+    else if(editing === i + 1) editing = i;
   }else if(what === 'del'){
     const s = list.songs[i];
     if(!confirm('Delete "' + s.name + '" from this setlist?')) return;
     list.songs.splice(i, 1);
     if(state.songIdx === i) state.songIdx = null;
     else if(state.songIdx !== null && state.songIdx > i) state.songIdx--;
+    if(editing === i) closeEditor();
+    else if(editing !== null && editing > i) editing--;
   }else if(what === 'edit'){
     openEditor(i);
     return;
@@ -171,8 +177,13 @@ function saveEditor(){
   const v = (Array.isArray(s.volumes) ? s.volumes : []).slice(0, s.num);
   while(v.length < s.num) v.push(100);
   s.volumes = v;
+  const editedIdx = editing;
   closeEditor();
-  renderSongs(); renderLists(); paintSongName(); save();
+  if(editedIdx === state.songIdx){
+    loadSong(editedIdx, false);
+  }else{
+    renderSongs(); renderLists(); paintSongName(); save();
+  }
   toast('Saved');
 }
 

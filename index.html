@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Blink Metronome</title>
 <meta name="description" content="Metronome, tuner and decibel meter with a silent flash mode — every beat can flash without making a sound.">
 <meta name="theme-color" content="#0a0c10">
@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Blink">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" sizes="32x32" href="icons/favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -223,6 +224,46 @@
       </div>
     </details>
 
+    <!-- pocket / beat timing trainer -->
+    <details class="panel acc" id="accPocket">
+      <summary><span class="lbl" data-tip="Uses the mic with Blink's silent flash to measure how many milliseconds early or late you play — including drift during Gap Trainer muted bars.">Timing (Pocket)</span><span class="sum-val" id="sumPocket">Off</span></summary>
+      <div class="acc-body">
+        <div class="pocket-read" id="pocketRead" aria-live="polite">Off</div>
+        <div class="pocket-bar" aria-hidden="true">
+          <div class="pocket-zone"></div>
+          <div class="pocket-center"></div>
+          <div class="pocket-dots" id="pocketDots"></div>
+          <div class="pocket-needle" id="pocketNeedle"></div>
+        </div>
+        <div class="pocket-ends"><span>Early (−120 ms)</span><span>In pocket</span><span>Late (+120 ms)</span></div>
+        <div class="pocket-stats">
+          <div><span>Avg bias</span><b id="pocketBias">—</b></div>
+          <div><span>Tight</span><b id="pocketTight">—</b></div>
+          <div><span>Hits</span><b id="pocketHits">0</b></div>
+          <div id="pocketDriftWrap" hidden><span>Muted drift</span><b id="pocketDrift">—</b></div>
+        </div>
+        <div class="row" id="pocketClickHint" hidden>
+          <span class="note">Clicks may bleed into the mic.</span>
+          <div class="grow"></div>
+          <button class="mini" id="pocketMuteClicks" type="button">Switch to silent flash</button>
+        </div>
+        <div class="row">
+          <button class="mini" id="pocketBtn" type="button" data-on="false">Listen for timing</button>
+          <button class="mini" id="pocketReset" type="button">Reset</button>
+        </div>
+        <div class="row">
+          <span class="lbl" data-tip="Compensates for microphone hardware delay so dead-on hits read 0 ms.">Mic delay</span>
+          <input type="range" id="pocketLat" min="0" max="150" step="5" value="25" aria-label="Microphone latency offset">
+          <span class="val sm" id="pocketLatVal">25 ms</span>
+        </div>
+        <div class="row">
+          <span class="lbl">Sensitivity</span>
+          <input type="range" id="pocketSens" min="1" max="10" step="1" value="5" aria-label="Timing mic sensitivity">
+          <span class="val sm" id="pocketSensVal">5</span>
+        </div>
+      </div>
+    </details>
+
     <div class="session">
       <span>Practised today</span><b id="statToday">0:00</b>
     </div>
@@ -273,7 +314,13 @@
         <div class="row"><span class="lbl">Signature</span>
           <input class="text num" id="seNum" type="number" min="1" max="32">
           <span class="lbl">/</span>
-          <input class="text num" id="seDen" type="number" min="1" max="16">
+          <select class="select" id="seDen" aria-label="Beat unit" style="flex:0 0 auto;min-width:64px">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="4">4</option>
+            <option value="8">8</option>
+            <option value="16">16</option>
+          </select>
         </div>
         <div class="row"><span class="lbl">Notes</span><input class="text" id="seNotes" type="text" placeholder="Capo 2, watch the bridge…"></div>
         <div class="row"><button class="mini" id="seSave" type="button">Save</button>
@@ -415,12 +462,6 @@
 
         <div class="lte-check-prompt" id="lteCheckPrompt" aria-live="polite"></div>
 
-        <div class="lte-check-result" id="lteCheckResult" hidden>
-          <div class="lte-check-title" id="lteCheckTitle"></div>
-          <div class="lte-check-detail" id="lteCheckDetail"></div>
-          <div class="lte-check-tip" id="lteCheckTip"></div>
-        </div>
-
         <div class="lte-check-strum" id="lteCheckStrum" hidden>
           <div class="lte-metrics">
             <div data-tip="How cleanly the notes belong to the chord (100% = no stray notes)."><span>Purity</span><b id="lteCheckPurity">—</b></div>
@@ -460,6 +501,7 @@
         <div class="row wrap">
           <label class="check" data-tip="Advance to the next chord pill automatically when you hit the current target."><input type="checkbox" id="lteOrderChk" checked> <span>Follow order</span></label>
           <label class="check" data-tip="Ignore repeated strums of the same chord; only count when switching to a different chord."><input type="checkbox" id="lteChangesChk"> <span>Count changes only</span></label>
+          <label class="check" data-tip="Run Blink's silent visual flash metronome alongside your LTE session and grade how close to the beat each chord lands (no clicks to bleed into the mic)."><input type="checkbox" id="lteSyncChk"> <span>Sync with flash metronome</span></label>
         </div>
         <p class="hint">Tap any chord pill above to hear a reference strum or set it as next.</p>
       </div>
@@ -535,6 +577,7 @@
     <header class="topbar">
       <div class="brand">What chord am I?</div>
       <div class="grow"></div>
+      <button class="chip-btn" id="wcaiMicBtn" type="button" data-tip="Strum any chord on your guitar to identify it and see its shape.">Listen</button>
       <button class="chip-btn" id="wcaiPlay" type="button">Play</button>
       <button class="chip-btn" id="wcaiClear" type="button">Clear</button>
     </header>
@@ -545,6 +588,23 @@
       <div class="wcai-tab" id="wcaiTab"></div>
       <div class="wcai-fingers" id="wcaiFingers"></div>
       <div class="wcai-alt" id="wcaiAlt"></div>
+      <div class="wcai-mic-status" id="wcaiMicStatus" hidden></div>
+      <div class="wcai-actions">
+        <button class="mini" id="wcaiSendLte" type="button" disabled data-tip="Add this chord and its exact custom voicing to your LTE practice drill.">Practice in LTE →</button>
+      </div>
+    </div>
+
+    <div class="panel wcai-search-panel">
+      <div class="row">
+        <span class="lbl">Find</span>
+        <input class="text" id="wcaiSearch" type="text" placeholder="Type a chord: F#m7, Cadd9, C/E…" aria-label="Search chord name">
+        <button class="mini" id="wcaiFindBtn" type="button">Show</button>
+      </div>
+      <div class="row wcai-voicings" id="wcaiVoicings" hidden>
+        <button class="step sm" id="wcaiPrevV" type="button" aria-label="Previous shape">‹</button>
+        <span class="wcai-voicing-lbl" id="wcaiVoicingLbl"></span>
+        <button class="step sm" id="wcaiNextV" type="button" aria-label="Next shape">›</button>
+      </div>
     </div>
 
     <div class="panel">
@@ -560,8 +620,105 @@
         <button type="button" data-wcaidots="degrees">Degrees (R, 3, 5…)</button>
       </div>
       <div class="lte-tab-board wcai-board" id="wcaiBoard" aria-label="Fretboard"></div>
-      <p class="hint">Tap a fret to put a finger there; tap it again to lift it off. Tap the top row to switch a string between open (0) and not played (x). Use − and + to move up the neck. Fingers: 1 = index, 2 = middle, 3 = ring, 4 = pinky.</p>
+      <p class="hint">Tap frets to name a chord, type a name above to browse shapes, or tap Listen and strum. Fingers: 1 = index, 2 = middle, 3 = ring, 4 = pinky.</p>
     </div>
+  </section>
+
+  <!-- ================= TAB TRAINER ================= -->
+  <section class="view" id="view-tab" data-view="tab" hidden>
+    <header class="topbar">
+      <div class="brand">Tab Trainer</div>
+      <div class="grow"></div>
+      <button class="chip-btn" id="tabPreviewBtn" type="button" data-on="false" data-tip="Hear the tab played back at the current tempo.">Preview</button>
+      <button class="chip-btn" id="tabFileBtn" type="button" data-tip="Import a .txt ASCII guitar tab or .xml/.musicxml file.">Load file</button>
+    </header>
+
+    <div class="panel tab-stage">
+      <div class="lte-kpis">
+        <div class="lte-kpi"><span>Step</span><b id="tabProg">0 / 0</b></div>
+        <div class="lte-kpi"><span>Accuracy</span><b id="tabAcc">—</b></div>
+        <div class="lte-kpi"><span>Streak</span><b id="tabStreak">0</b></div>
+      </div>
+
+      <div class="tab-cue" aria-live="polite">
+        <div class="tab-target" id="tabTarget">—</div>
+        <div class="tab-feedback" id="tabFeedback">Tap Start below to begin.</div>
+      </div>
+
+      <div class="tab-staff" id="tabStaff" aria-label="Guitar tablature"></div>
+
+      <div class="lte-go-row">
+        <button class="lte-go" id="tabStartBtn" type="button" data-on="false">Start step-through</button>
+        <button class="lte-more" id="tabResetBtn" type="button" aria-label="Restart from beginning" data-tip="Restart from the first note.">↺</button>
+      </div>
+    </div>
+
+    <div class="panel" id="tabSummary" hidden>
+      <div class="panel-head"><span class="lbl">Run result</span></div>
+      <div class="lte-summary" id="tabSummaryBody"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <span class="lbl">Song</span>
+        <select class="select" id="tabSelect" aria-label="Select tab"></select>
+        <button class="mini danger" id="tabDelete" type="button" hidden>Remove</button>
+      </div>
+
+      <div class="row">
+        <span class="lbl">Mode</span>
+        <div class="seg" id="tabModeSeg" role="group" aria-label="Practice mode">
+          <button type="button" data-tabmode="wait" aria-pressed="true" data-tip="Pauses on each note or chord until you play it cleanly.">Wait for note</button>
+          <button type="button" data-tabmode="play" data-tip="Runs in time with a 1-bar count-in and scores pitch and rhythm.">Play along</button>
+        </div>
+      </div>
+
+      <div id="tabPlayOpts" class="tab-play-opts" hidden>
+        <div class="row wrap">
+          <span class="lbl">Tempo</span>
+          <div class="sigbox">
+            <button class="step sm" id="tabBpmMinus" type="button" aria-label="Slower">−</button>
+            <span class="sigval" id="tabBpmVal">80</span>
+            <button class="step sm" id="tabBpmPlus" type="button" aria-label="Faster">+</button>
+          </div>
+          <div class="seg" id="tabSpeedSeg" role="group" aria-label="Slow-down speed">
+            <button type="button" data-tabspeed="50">50%</button>
+            <button type="button" data-tabspeed="75">75%</button>
+            <button type="button" data-tabspeed="100" aria-pressed="true">100%</button>
+          </div>
+          <span class="note" id="tabEffBpm">80 BPM</span>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="tabFlashChk" checked> <span>Flash beats visually</span></label>
+        </div>
+      </div>
+
+      <div class="row wrap">
+        <label class="check"><input type="checkbox" id="tabLoopChk"> <span>Loop bars</span></label>
+        <button class="step sm" id="tabLoopSMinus" type="button" aria-label="Earlier start bar">−</button>
+        <span class="sigval" id="tabLoopStart">1</span>
+        <button class="step sm" id="tabLoopSPlus" type="button" aria-label="Later start bar">+</button>
+        <span class="lbl">to</span>
+        <button class="step sm" id="tabLoopEMinus" type="button" aria-label="Earlier end bar">−</button>
+        <span class="sigval" id="tabLoopEnd">2</span>
+        <button class="step sm" id="tabLoopEPlus" type="button" aria-label="Later end bar">+</button>
+      </div>
+    </div>
+
+    <details class="panel acc" id="tabEditor">
+      <summary><span class="lbl">Paste / edit tab</span><span class="sum-val">ASCII tab or MusicXML</span></summary>
+      <div class="acc-body">
+        <div class="row">
+          <span class="lbl">Title</span>
+          <input class="text" id="tabEditName" type="text" placeholder="Song or riff name">
+        </div>
+        <textarea class="tab-textarea" id="tabEditText" rows="7" spellcheck="false" placeholder="Paste a 6-line ASCII guitar tab (e|---, B|---, G|---, D|---, A|---, E|---) or MusicXML…"></textarea>
+        <div class="row">
+          <button class="mini" id="tabSaveBtn" type="button">Save &amp; load tab</button>
+          <span class="note">Tap any column on the staff above to hear it.</span>
+        </div>
+      </div>
+    </details>
   </section>
 
   <section class="view" id="view-levels" data-view="levels" hidden>
@@ -659,7 +816,8 @@
     <button role="tab" data-tab="setlist" aria-selected="false">Setlist</button>
     <button role="tab" data-tab="tuner" aria-selected="false">Tuner</button>
     <button role="tab" data-tab="lte" aria-selected="false" data-tip="Licking Them Envelopes — timed chord counter &amp; accuracy rater.">LTE</button>
-    <button role="tab" data-tab="wcai" aria-selected="false" data-tip="What chord am I — tap in a shape and get its name.">WCAI</button>
+    <button role="tab" data-tab="wcai" aria-selected="false" data-tip="What chord am I — tap in a shape, search a chord, or strum to identify.">WCAI</button>
+    <button role="tab" data-tab="tab" aria-selected="false" data-tip="Tab trainer — load guitar tab or MusicXML and practise with live feedback.">Tab</button>
     <button role="tab" data-tab="levels" aria-selected="false">Level</button>
     <button role="tab" data-tab="settings" aria-selected="false">More</button>
   </nav>
@@ -695,6 +853,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="tip" id="tooltip" role="tooltip" hidden></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
+<input type="file" id="tabFileInput" accept=".txt,.tab,.xml,.musicxml,text/plain,application/xml,text/xml" hidden>
 
 <script type="module" src="js/app.js"></script>
 </body>

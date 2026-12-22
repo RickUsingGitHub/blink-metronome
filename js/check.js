@@ -304,9 +304,17 @@ export function averageFrames(frames){
      mean of a note's 3 strongest frames (each relative to that frame's loudest
      note) - the same 'was it heard while it rang' idea the session above uses. */
   const best = new Float32Array(n);
+  const cnt = perNote.length;
   for(let m = NOTE_LO; m <= NOTE_HI; m++){
-    const vals = perNote.map(a => a[m] || 0).sort((x, y) => y - x).slice(0, 3);
-    best[m] = vals.length ? vals.reduce((x, y) => x + y, 0) / vals.length : 0;
+    let a = 0, b = 0, c = 0;
+    for(let i = 0; i < cnt; i++){
+      const v = perNote[i][m] || 0;
+      if(v >= a){ c = b; b = a; a = v; }
+      else if(v >= b){ c = b; b = v; }
+      else if(v > c){ c = v; }
+    }
+    const k = cnt < 3 ? cnt : 3;
+    best[m] = k ? (a + b + c) / k : 0;
   }
   return { notes, best, noteCents: cents, chroma, clarity, rms, bassPc, activePcs, avgAbsCents: tw > 0 ? tc / tw : 0 };
 }
@@ -461,11 +469,14 @@ export function summariseStrum(strings){
      step({ t, info }) where info is an extractChroma() result
    Returns null until a strum has been gathered, then an averageFrames() result. */
 export function createStrumListener(opts){
-  const gate = (opts && opts.gate) || 0.006;
+  let gate = (opts && opts.gate) || 0.006;
   const keep = (opts && opts.frames) || 8;
   let armed = true, quiet = 0, prev = 0, collecting = false, skip = 0, t0 = 0, frames = [];
 
+  function setGate(g){ if(g > 0) gate = g; }
+
   function step(f){
+    if(f.gate > 0) gate = f.gate;
     const rms = f.info.rms;
     let result = null;
     if(rms < gate){ if(++quiet >= 3) armed = true; }
@@ -485,5 +496,5 @@ export function createStrumListener(opts){
     prev = rms;
     return result;
   }
-  return { step, get listening(){ return collecting; } };
+  return { step, setGate, get listening(){ return collecting; } };
 }

@@ -3,7 +3,7 @@
    Note: this is never gated behind prefers-reduced-motion — the flash *is* the
    instrument here, and silencing it would remove the feature. */
 
-import { state, bus, subById } from './store.js';
+import { state, bus } from './store.js';
 
 let flashEl, glowEl, dialEl;
 

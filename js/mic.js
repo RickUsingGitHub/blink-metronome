@@ -4,21 +4,34 @@
 
 import { audioCtx, resume } from './audio.js';
 
-let stream = null, source = null, users = 0;
+let stream = null, source = null, users = 0, pending = null;
 
-export async function acquire(fftSize){
-  const ctx = audioCtx();
-  await resume();
-  if(!stream){
-    stream = await navigator.mediaDevices.getUserMedia({
+async function ensureStream(ctx){
+  if(stream) return stream;
+  if(!pending){
+    pending = navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false
       }
+    }).then(s => {
+      stream = s;
+      source = ctx.createMediaStreamSource(s);
+      pending = null;
+      return s;
+    }, err => {
+      pending = null;
+      throw err;
     });
-    source = ctx.createMediaStreamSource(stream);
   }
+  return pending;
+}
+
+export async function acquire(fftSize){
+  const ctx = audioCtx();
+  await resume();
+  await ensureStream(ctx);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = fftSize || 2048;
   analyser.smoothingTimeConstant = 0.2;

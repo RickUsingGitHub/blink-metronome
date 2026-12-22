@@ -289,9 +289,10 @@ details.acc[open] .sum-val{display:none}
   background:var(--accent);color:#1a1405;font-family:var(--font-display);font-size:1.1rem;font-weight:600;
   letter-spacing:.17em;text-transform:uppercase}
 .play[data-on="true"]{background:var(--panel-2);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
-.tabs{display:flex;gap:3px;width:100%;max-width:600px;margin:0 auto}
-.tabs button{flex:1;min-width:0;border:0;background:transparent;color:var(--faint);font-size:.68rem;font-weight:600;
-  padding:6px 2px;border-radius:8px;cursor:pointer;letter-spacing:.02em}
+.tabs{display:flex;gap:2px;width:100%;max-width:600px;margin:0 auto;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;min-width:0;border:0;background:transparent;color:var(--faint);font-size:.66rem;font-weight:600;
+  padding:6px 4px;border-radius:8px;cursor:pointer;letter-spacing:.01em;white-space:nowrap;touch-action:manipulation}
 .tabs button[aria-selected="true"]{color:var(--accent);background:var(--panel)}
 
 /* ---------- bottom sheet + keypad ---------- */
@@ -484,6 +485,64 @@ details.acc[open] .sum-val{display:none}
 .wcai-fret-num{height:40px;display:grid;place-items:center;font-size:.72rem;color:var(--faint);
   font-variant-numeric:tabular-nums;border-bottom:1px solid transparent}
 .wcai-fret-num.is-mark{color:var(--fg);font-weight:700}
+.wcai-mic-status{margin-top:8px;font-size:.78rem;color:var(--beat)}
+.wcai-actions{margin-top:10px;display:flex;justify-content:center;gap:8px}
+.wcai-voicings{margin-top:8px;justify-content:center}
+.wcai-voicing-lbl{font-size:.82rem;color:var(--fg);min-width:130px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* ---------- Pocket / Timing trainer ---------- */
+.pocket-read{font-family:var(--font-display);font-size:1.3rem;text-align:center;color:var(--fg);letter-spacing:.04em}
+.pocket-read[data-grade="tight"]{color:var(--mute)}
+.pocket-read[data-grade="good"]{color:var(--accent)}
+.pocket-read[data-grade="early"],.pocket-read[data-grade="late"]{color:var(--warn)}
+.pocket-bar{position:relative;height:28px;background:var(--panel-2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.pocket-zone{position:absolute;top:0;bottom:0;left:38%;right:38%;background:rgba(126,240,176,.13);border-left:1px dashed rgba(126,240,176,.35);border-right:1px dashed rgba(126,240,176,.35)}
+.pocket-center{position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--fg);opacity:.4}
+.pocket-dots{position:absolute;inset:0;pointer-events:none}
+.pocket-dot{position:absolute;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;opacity:.55;background:var(--accent)}
+.pocket-dot[data-grade="tight"]{background:var(--mute)}
+.pocket-dot[data-grade="early"],.pocket-dot[data-grade="late"]{background:var(--warn)}
+.pocket-dot.is-muted{box-shadow:0 0 0 2px var(--beat)}
+.pocket-needle{position:absolute;top:2px;bottom:2px;width:4px;margin-left:-2px;left:50%;border-radius:2px;background:var(--fg);transition:left .08s ease-out}
+.pocket-needle[data-grade="tight"]{background:var(--mute)}
+.pocket-needle[data-grade="good"]{background:var(--accent)}
+.pocket-needle[data-grade="early"],.pocket-needle[data-grade="late"]{background:var(--warn)}
+.pocket-ends{display:flex;justify-content:space-between;font-size:.66rem;color:var(--faint)}
+.pocket-stats{display:flex;gap:10px;justify-content:space-around;font-size:.74rem;color:var(--dim);font-variant-numeric:tabular-nums}
+.pocket-stats div{display:flex;flex-direction:column;align-items:center}
+.pocket-stats b{color:var(--fg);font-family:var(--font-display);font-size:.98rem}
+
+/* ---------- Tab / Riff Trainer ---------- */
+.tab-stage{display:flex;flex-direction:column;gap:12px}
+.tab-cue{text-align:center;padding:4px 0}
+.tab-target{font-family:var(--font-display);font-size:1.7rem;color:var(--accent);line-height:1.15}
+.tab-feedback{margin-top:4px;font-size:.82rem;color:var(--dim);min-height:1.25em}
+.tab-feedback[data-tone="ok"]{color:var(--mute)}
+.tab-feedback[data-tone="near"]{color:var(--accent)}
+.tab-feedback[data-tone="bad"]{color:var(--warn)}
+.tab-staff{display:flex;align-items:flex-end;overflow-x:auto;gap:0;padding:8px 6px 10px;
+  background:var(--panel-2);border:1px solid var(--line);border-radius:11px;font-variant-numeric:tabular-nums}
+.tab-labels{display:flex;flex-direction:column;padding-top:18px;padding-right:6px;border-right:2px solid var(--line);flex:0 0 auto}
+.tab-labels span{height:22px;line-height:22px;font-size:.72rem;font-weight:700;color:var(--dim);text-align:center;width:14px}
+.tab-bar{display:flex;flex-direction:column;border-right:2px solid var(--line);padding:0 4px;flex:0 0 auto}
+.tab-barnum{font-size:.64rem;color:var(--faint);height:18px;line-height:18px;padding-left:4px}
+.tab-cols{display:flex;gap:2px}
+.tab-col{display:flex;flex-direction:column;background:transparent;border:0;padding:0;min-width:28px;cursor:pointer;
+  border-radius:7px;transition:background .1s ease;touch-action:manipulation}
+.tab-col:hover{background:rgba(255,255,255,.04)}
+.tab-col.is-cur{background:rgba(255,200,61,.16);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.tab-col[data-st="ok"] .tab-cell.has{color:var(--mute)}
+.tab-col[data-st="near"] .tab-cell.has{color:var(--accent)}
+.tab-col[data-st="bad"] .tab-cell.has{color:var(--warn)}
+.tab-cell{position:relative;height:22px;display:grid;place-items:center;font-size:.8rem;font-weight:700;color:var(--fg)}
+.tab-cell::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line);z-index:0}
+.tab-cell.has{z-index:1}
+.tab-cell.has::after{content:"";position:absolute;inset:2px 3px;background:var(--panel-2);border-radius:4px;z-index:-1}
+.tab-col.is-cur .tab-cell.has::after{background:var(--panel)}
+.tab-play-opts{display:flex;flex-direction:column;gap:9px;margin:8px 0}
+.tab-textarea{width:100%;box-sizing:border-box;background:var(--panel-2);color:var(--fg);border:1px solid var(--line);
+  border-radius:10px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.76rem;
+  line-height:1.35;resize:vertical}
 
 /* ---------- grading strictness ---------- */
 .lte-strict{display:flex;flex-direction:column;gap:3px;padding:9px 10px;margin:9px 0;border:1px solid var(--line);

@@ -3,7 +3,7 @@
    shared reference-counted microphone in mic.js. */
 
 import {
-  state, save, clamp, fmtTime, bus,
+  state, save, clamp, fmtTime, bus, localTimestamp,
   sameChords, chordSetLabel, rememberChordSet, forgetChordSet, bestKey, isBetter
 } from './store.js';
 import {
@@ -13,7 +13,8 @@ import {
 import { NOTE_NAMES } from './pitch.js';
 import { STRICTNESS, strictProfile } from './strictness.js';
 import { acquire, release, micError } from './mic.js';
-import { playChime, playChordPreview } from './audio.js';
+import { audioCtx, engine, setSyncSilent, playChime, playChordPreview } from './audio.js';
+import { createTimingTracker, formatOffsetMs } from './timing.js';
 import { $, $$, toast, segment, segmentSet } from './ui.js';
 
 const FFT = 4096;
@@ -21,19 +22,22 @@ const HOLD_MS = 1600;
 const COUNT_HOLD_MS = 1100;
 
 let analyser = null, buf = null, timer = null, raf = null;
-let micOn = false;
+let micOn = false, micStarting = false, micSeq = 0;
 let sessionActive = false;
 let sessionStartMs = 0;
 let lastReadAt = 0;
 let lastCountDisplayAt = 0;
 let lastCountedChord = null;
 let liveEnv = 0;
-let liveChroma = new Float32Array(12);
-let liveExpected = null;
 let targetIdx = 0;
 let sessionLog = [];
 let tracker = null;
+let timingTracker = null;
+let syncedMetroActive = false;
+let lastTimerText = '';
 let flashTimer = null;
+let saveTimer = null;
+const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); };
 
 /* The grading level in force now; a logged chord keeps the level it was played at. */
 const prof = () => strictProfile(state.lteStrict);
@@ -282,12 +286,12 @@ function paintRemove(){
 }
 
 function renderTargets(){
-  bus.emit('lte:chords');
   const bar = $('lteTargetBar');
   if(!bar) return;
   bar.textContent = '';
 
   if(state.lteMode === 'guess'){
+    bus.emit('lte:chords');
     const tag = document.createElement('span');
     tag.className = 'lte-guess-pill';
     tag.textContent = 'Auto-detect mode — play any chord';
@@ -332,7 +336,11 @@ function paintTimer(){
   const dur = state.lteDuration;
   const elapsed = sessionActive ? (performance.now() - sessionStartMs) / 1000 : 0;
   const shown = dur === 0 ? elapsed : Math.max(0, Math.ceil(dur - elapsed));
-  $('lteTimer').textContent = fmtTime(shown);
+  const txt = fmtTime(shown);
+  if(txt !== lastTimerText){
+    lastTimerText = txt;
+    $('lteTimer').textContent = txt;
+  }
 
   const pct = dur === 0 ? (sessionActive ? 100 : 0)
             : sessionActive ? clamp(100 * (1 - elapsed / dur), 0, 100) : 100;
@@ -370,10 +378,13 @@ function paintControls(){
   segmentSet($('lteDurSeg'), 'dur', durPreset);
   $('lteOrderChk').checked = state.lteFollowOrder;
   $('lteChangesChk').checked = state.lteChangesOnly;
+  $('lteSyncChk').checked = !!state.lteSyncMetro;
+  $('lteSyncChk').disabled = sessionActive;
+  $('ltePreset').disabled = sessionActive;
+  $('lteChordApply').disabled = sessionActive;
   $('lteSensRange').value = state.lteSens;
   $('lteSensVal').textContent = state.lteSens;
   paintStrict();
-  renderBest();
   $('lteChordInput').value = state.lteChords.join(', ');
 
   const gatePct = clamp(((gateFromSens(state.lteSens) * 1.8) / 0.06) * 100, 3, 92);
@@ -444,7 +455,8 @@ function showDetection(res, isCounted){
     // gentlest grading: counted as the chord you meant, but say what was missing
     $('lteChordSub').textContent = res.label + ' · heard ' + res.heardChord + ' — a note is missing · ' + verdict.label;
   }else{
-    $('lteChordSub').textContent = res.label + ' · ' + verdict.label;
+    const tBit = res.timingMs !== undefined && res.timingMs !== null ? ' · ' + formatOffsetMs(res.timingMs) : '';
+    $('lteChordSub').textContent = res.label + ' · ' + verdict.label + tBit;
   }
 
   $('lteAccText').textContent = res.accuracy + '%';
@@ -455,8 +467,6 @@ function showDetection(res, isCounted){
   const displayNotes = wrongTarget
     ? (chordVoicing(res.expected, state.a4, activeFretsFor(res.expected)).map(x => x.note.replace(/\d+$/, '')))
     : res.notes;
-  liveExpected = displayNotes;
-  liveChroma = res.chroma || liveChroma;
   paintChromaStrip(res.chroma, displayNotes, !softPreview);
 
   if(isCounted){
@@ -477,50 +487,58 @@ function updateSessionCounters(){
   $('lteAvg').textContent = avg + '%';
 }
 
+function makeLogRow(item, index){
+  const v = accuracyVerdict(item.accuracy, cutoffsOf(item));
+  const tier = (item.expected && !item.matched) ? 'far' : v.tier;
+
+  const li = document.createElement('li');
+  li.className = 'lte-row';
+  li.dataset.tier = tier;
+
+  const num = document.createElement('span');
+  num.className = 'lte-row-idx';
+  num.textContent = '#' + (index + 1);
+
+  const main = document.createElement('div');
+  main.className = 'lte-row-main';
+  const title = document.createElement('div');
+  title.className = 'lte-row-name';
+  title.textContent = item.expected && !item.matched
+    ? item.chord + ' (wanted ' + item.expected + ')'
+    : item.partial
+      ? item.chord + ' (heard ' + item.heardChord + ', a note missing)'
+      : item.chord;
+  const meta = document.createElement('div');
+  meta.className = 'lte-row-meta';
+  const tBit = item.timingMs !== undefined && item.timingMs !== null ? ' · ' + formatOffsetMs(item.timingMs) : '';
+  meta.textContent = fmtTime(item.elapsed) + tBit + ' · purity ' + item.purity +
+    '% · fullness ' + item.completeness + '% · tune ' + item.tuning + '%';
+  main.appendChild(title);
+  main.appendChild(meta);
+
+  const score = document.createElement('span');
+  score.className = 'lte-row-acc';
+  score.textContent = item.accuracy + '%';
+
+  li.appendChild(num);
+  li.appendChild(main);
+  li.appendChild(score);
+  return li;
+}
+
 function renderLog(){
   const ul = $('lteLog');
   ul.textContent = '';
   $('lteEmpty').hidden = sessionLog.length > 0;
-
-  /* Show newest first so the player sees each strum immediately. */
   for(let i = sessionLog.length - 1; i >= 0; i--){
-    const item = sessionLog[i];
-    const v = accuracyVerdict(item.accuracy, cutoffsOf(item));
-    const tier = (item.expected && !item.matched) ? 'far' : v.tier;
-
-    const li = document.createElement('li');
-    li.className = 'lte-row';
-    li.dataset.tier = tier;
-
-    const num = document.createElement('span');
-    num.className = 'lte-row-idx';
-    num.textContent = '#' + (i + 1);
-
-    const main = document.createElement('div');
-    main.className = 'lte-row-main';
-    const title = document.createElement('div');
-    title.className = 'lte-row-name';
-    title.textContent = item.expected && !item.matched
-      ? item.chord + ' (wanted ' + item.expected + ')'
-      : item.partial
-        ? item.chord + ' (heard ' + item.heardChord + ', a note missing)'
-        : item.chord;
-    const meta = document.createElement('div');
-    meta.className = 'lte-row-meta';
-    meta.textContent = fmtTime(item.elapsed) + ' · purity ' + item.purity +
-      '% · fullness ' + item.completeness + '% · tune ' + item.tuning + '%';
-    main.appendChild(title);
-    main.appendChild(meta);
-
-    const score = document.createElement('span');
-    score.className = 'lte-row-acc';
-    score.textContent = item.accuracy + '%';
-
-    li.appendChild(num);
-    li.appendChild(main);
-    li.appendChild(score);
-    ul.appendChild(li);
+    ul.appendChild(makeLogRow(sessionLog[i], i));
   }
+}
+
+function prependLogRow(item, index){
+  const ul = $('lteLog');
+  $('lteEmpty').hidden = true;
+  ul.prepend(makeLogRow(item, index));
 }
 
 function bestLine(b){
@@ -592,6 +610,13 @@ function showSummary(elapsedSec){
   const level = strictProfile(sessionLog[0].strict);
   const v = accuracyVerdict(avgAcc, level.verdict);
 
+  const timed = sessionLog.filter(x => x.timingMs !== undefined && x.timingMs !== null);
+  const timeRow = timed.length
+    ? '<div class="lte-sum-sub">Beat timing: avg ±' +
+        Math.round(timed.reduce((a, x) => a + Math.abs(x.timingMs), 0) / timed.length) + ' ms · bias ' +
+        formatOffsetMs(timed.reduce((a, x) => a + x.timingMs, 0) / timed.length) + '</div>'
+    : '';
+
   paceEl.textContent = cpm + ' chords/min';
   box.innerHTML =
     '<div class="lte-sum-grid">' +
@@ -601,6 +626,7 @@ function showSummary(elapsedSec){
       '<div><span>Verdict</span><b data-tier="' + v.tier + '">' + v.short + '</b></div>' +
     '</div>' +
     '<div class="lte-sum-sub">Avg purity ' + avgPurity + '% · fullness ' + avgFull + '% · tuning ' + avgTune + '%</div>' +
+    timeRow +
     '<div class="lte-sum-sub">Graded as ' + level.short + '</div>';
 
   panel.hidden = false;
@@ -633,7 +659,14 @@ function sample(){
     if(sessionActive && stepOut.counted){
       const ev = stepOut.counted;
       const elapsedSec = (now - sessionStartMs) / 1000;
-      sessionLog.push({
+      let timingMs = null;
+      if(syncedMetroActive && timingTracker){
+        // strum settled ~3 frames (~100ms) after the initial attack
+        const hit = timingTracker.recordHit(audioCtx().currentTime - 0.10);
+        if(hit) timingMs = hit.deltaMs;
+      }
+      ev.timingMs = timingMs;
+      const logItem = {
         chord: ev.chord,
         expected: ev.expected,
         matched: ev.matchedTarget,
@@ -642,16 +675,18 @@ function sample(){
         completeness: ev.completeness,
         tuning: ev.tuning,
         elapsed: elapsedSec,
+        timingMs,
         strict: state.lteStrict,
         partial: !!ev.partial,
         heardChord: ev.heardChord
-      });
+      };
+      sessionLog.push(logItem);
       lastReadAt = now;
       lastCountDisplayAt = now;
       lastCountedChord = ev.chord;
       showDetection(ev, true);
       updateSessionCounters();
-      renderLog();
+      prependLogRow(logItem, sessionLog.length - 1);
 
       if(state.lteMode === 'target' && state.lteFollowOrder && state.lteChords.length > 1){
         if(ev.matchedTarget){
@@ -702,11 +737,17 @@ function draw(){
 /* ---------- mic & session lifecycle ---------- */
 async function startMic(){
   if(micOn) return true;
+  if(micStarting) return false;
+  micStarting = true;
+  const seq = ++micSeq;
   bus.emit('mic:claim', 'lte');     // the chord check stops listening
   try{
-    analyser = await acquire(FFT);
+    const a = await acquire(FFT);
+    if(seq !== micSeq){ release(a); return false; }
+    analyser = a;
     buf = new Float32Array(analyser.fftSize);
     makeTracker();
+    micStarting = false;
     micOn = true;
     lastReadAt = 0;
     liveEnv = 0;
@@ -716,6 +757,7 @@ async function startMic(){
     raf = requestAnimationFrame(draw);
     return true;
   }catch(err){
+    micStarting = false;
     micOn = false;
     paintControls();
     toast(micError(err));
@@ -724,6 +766,8 @@ async function startMic(){
 }
 
 function stopMic(){
+  micSeq++;
+  micStarting = false;
   micOn = false;
   if(timer) clearInterval(timer);
   timer = null;
@@ -740,7 +784,7 @@ function stopMic(){
 }
 
 async function startSession(){
-  if(sessionActive) return;
+  if(sessionActive || micStarting) return;
   const ok = await startMic();
   if(!ok) return;
 
@@ -750,8 +794,20 @@ async function startSession(){
   lastReadAt = 0;
   lastCountDisplayAt = 0;
   lastCountedChord = null;
+  lastTimerText = '';
   sessionStartMs = performance.now();
   sessionActive = true;
+
+  if(state.lteSyncMetro){
+    syncedMetroActive = true;
+    timingTracker = createTimingTracker({ latencyMs: state.pocketLatency, maxWindowMs: 320 });
+    setSyncSilent(true);
+    if(!engine.running) engine.start();
+    else engine.restart();
+  }else{
+    syncedMetroActive = false;
+    timingTracker = null;
+  }
 
   $('lteSummaryPanel').hidden = true;
   updateSessionCounters();
@@ -768,6 +824,12 @@ function finishSession(completed){
   const recordedDur = (completed && state.lteDuration > 0) ? state.lteDuration : Math.round(elapsedSec);
   sessionActive = false;
 
+  if(syncedMetroActive){
+    syncedMetroActive = false;
+    setSyncSilent(false);
+    engine.stop();
+  }
+
   if(completed) playChime();
   stopMic();
 
@@ -775,7 +837,7 @@ function finishSession(completed){
     const avgAcc = Math.round(sessionLog.reduce((a, x) => a + x.accuracy, 0) / sessionLog.length);
     const cleanCount = sessionLog.filter(x => x.accuracy >= cutoffsOf(x)[1] && x.matched !== false).length;
     state.lteHistory.unshift({
-      at: new Date().toISOString().slice(0, 16),
+      at: localTimestamp(),
       mode: state.lteMode,
       duration: recordedDur,
       count: sessionLog.length,
@@ -808,10 +870,29 @@ function finishSession(completed){
 
 export function stopLte(){
   if(sessionActive) finishSession(false);
-  else if(micOn) stopMic();
+  else if(micOn || micStarting) stopMic();
+}
+
+/* Add a chord + custom shape from WCAI straight into LTE practice. */
+export function addChordFromWcai(chordId, frets){
+  if(sessionActive) finishSession(false);
+  state.lteMode = 'target';
+  if(Array.isArray(frets) && frets.length === 6){
+    state.lteTabShapes[chordId] = frets.slice();
+  }
+  if(!state.lteChords.includes(chordId)){
+    state.lteChords = state.lteChords.concat([chordId]).slice(-12);
+    const r = rememberChordSet(state.lteSaved, state.lteChords);
+    state.lteSaved = r.list;
+    state.ltePreset = r.set.id;
+  }
+  targetIdx = Math.max(0, state.lteChords.indexOf(chordId));
+  save();
+  refreshLte();
 }
 
 export function refreshLte(){
+  lastTimerText = '';
   buildPresets();
   syncPresetFromChords();
   paintControls();
@@ -828,12 +909,13 @@ export function initLte(){
   buildChromaStrip();
   makeTracker();
 
-  // the chord check took the mic: stop listening and any session
+  // the chord check or another tab took the mic: stop listening and any session
   bus.on('mic:claim', who => { if(who !== 'lte') stopLte(); });
+  bus.on('beat:sched', b => { if(syncedMetroActive && timingTracker) timingTracker.recordBeat(b); });
 
   $('lteMicBtn').addEventListener('click', () => {
     if(sessionActive){ finishSession(false); return; }
-    micOn ? stopMic() : startMic();
+    (micOn || micStarting) ? stopMic() : startMic();
   });
 
   $('lteStartBtn').addEventListener('click', () => {
@@ -847,15 +929,18 @@ export function initLte(){
   });
 
   segment($('lteModeSeg'), 'ltemode', v => {
+    if(sessionActive) return;
     state.lteMode = v === 'guess' ? 'guess' : 'target';
     targetIdx = 0;
     paintControls();
+    renderBest();
     renderTargets();
     clearReadout();
     save();
   });
 
   $('ltePreset').addEventListener('change', e => {
+    if(sessionActive) return;
     const id = e.target.value;
     if(id === 'custom'){
       // "Custom chords…" means: type a new set below
@@ -874,6 +959,7 @@ export function initLte(){
     targetIdx = 0;
     paintRemove();
     paintControls();
+    renderBest();
     renderTargets();
     clearReadout();
     save();
@@ -883,6 +969,7 @@ export function initLte(){
      that is already a built-in drill is just selected; one you have saved
      before moves back to the top rather than appearing twice. */
   const applyCustomChords = () => {
+    if(sessionActive) return;
     const parsed = parseChordList($('lteChordInput').value);
     if(!parsed.length){
       toast('Enter chord names like A, D or C G Am F');
@@ -906,6 +993,7 @@ export function initLte(){
 
     buildPresets();
     paintControls();
+    renderBest();
     renderTargets();
     clearReadout();
     save();
@@ -913,6 +1001,7 @@ export function initLte(){
   };
 
   $('ltePresetRemove').addEventListener('click', () => {
+    if(sessionActive) return;
     const s = state.lteSaved.find(x => x.id === state.ltePreset);
     if(!s) return;
     const label = chordSetLabel(s.chords);
@@ -941,8 +1030,16 @@ export function initLte(){
     save();
   });
 
+  $('lteSyncChk').addEventListener('change', e => {
+    if(sessionActive) return;
+    state.lteSyncMetro = e.target.checked;
+    save();
+  });
+
   segment($('lteDurSeg'), 'dur', v => {
+    if(sessionActive) return;
     state.lteDuration = +v;
+    lastTimerText = '';
     paintControls();
     paintTimer();
     save();
@@ -952,6 +1049,7 @@ export function initLte(){
     if(sessionActive) return;
     const next = state.lteDuration === 0 ? (delta > 0 ? 15 : 60) : state.lteDuration + delta;
     state.lteDuration = clamp(next, 15, 600);
+    lastTimerText = '';
     paintControls();
     paintTimer();
     save();
@@ -963,7 +1061,7 @@ export function initLte(){
     if(sessionActive) return;
     state.lteStrict = clamp(Math.round(+e.target.value), STRICTNESS[0].level, STRICTNESS[STRICTNESS.length - 1].level);
     paintStrict();
-    save();
+    queueSave();
     bus.emit('lte:strict');            // the chord check re-grades what it heard
   });
 
@@ -971,8 +1069,10 @@ export function initLte(){
     state.lteSens = +e.target.value;
     $('lteSensVal').textContent = state.lteSens;
     makeTracker();
-    paintControls();
-    save();
+    const gatePct = clamp(((gateFromSens(state.lteSens) * 1.8) / 0.06) * 100, 3, 92);
+    $('lteEnvGate').style.left = gatePct.toFixed(1) + '%';
+    bus.emit('lte:sens');
+    queueSave();
   });
 
   $('lteClear').addEventListener('click', () => {

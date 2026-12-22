@@ -5,7 +5,7 @@
    between what you are playing and the note you are aiming at, so they stand
    still exactly when you are in tune, and the drift tells you which way to go. */
 
-import { state, save, TUNINGS, clamp } from './store.js';
+import { state, save, bus, TUNINGS, clamp } from './store.js';
 import { detectPitch, noteFromHz, hzFromName } from './pitch.js';
 import { acquire, release, micError } from './mic.js';
 import { $, toast } from './ui.js';
@@ -15,10 +15,22 @@ const SPAN = 50;          // cents shown either side of centre
 const SWEEP = 55;         // degrees either side of vertical
 const HOLD_MS = 1600;     // how long a note stays on screen after it dies away
 
-let analyser = null, buf = null, raf = null, timer = null, on = false;
+let analyser = null, buf = null, raf = null, timer = null, on = false, starting = false, startSeq = 0;
 let smoothHz = 0, lastPitchAt = 0, lastFrame = 0;
 let shownCents = 0, phase = 0, lockedSince = 0;
 let cv = null, cx = null;
+let saveTimer = null;
+const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); };
+let col = { bg:'#1b212b', line:'#2a323e', mute:'#7ef0b0', accent:'#ffc83d', fg:'#e9eef6' };
+
+function readThemeColors(){
+  const css = getComputedStyle(document.documentElement);
+  col.bg     = css.getPropertyValue('--panel-2').trim() || '#1b212b';
+  col.line   = css.getPropertyValue('--line').trim()    || '#2a323e';
+  col.mute   = css.getPropertyValue('--mute').trim()    || '#7ef0b0';
+  col.accent = css.getPropertyValue('--accent').trim()  || '#ffc83d';
+  col.fg     = css.getPropertyValue('--fg').trim()      || '#e9eef6';
+}
 
 /* ---------------- gauge furniture ---------------- */
 const rad = d => d * Math.PI / 180;
@@ -81,15 +93,12 @@ function fitStrobe(){
 function drawStrobe(cents, live){
   if(!cx) return;
   const W = cv.width, H = cv.height;
-  const css = getComputedStyle(document.documentElement);
   cx.clearRect(0, 0, W, H);
-  cx.fillStyle = css.getPropertyValue('--panel-2').trim() || '#1b212b';
+  cx.fillStyle = col.bg;
   cx.fillRect(0, 0, W, H);
 
   const inTune = live && Math.abs(cents) <= 3;
-  const colour = !live ? (css.getPropertyValue('--line').trim() || '#2a323e')
-               : inTune ? (css.getPropertyValue('--mute').trim() || '#7ef0b0')
-               : (css.getPropertyValue('--accent').trim() || '#ffc83d');
+  const colour = !live ? col.line : inTune ? col.mute : col.accent;
 
   const period = Math.max(26, Math.round(W / 14));
   const off = (((phase % 1) + 1) % 1) * period;
@@ -101,7 +110,7 @@ function drawStrobe(cents, live){
   cx.globalAlpha = 1;
 
   // centre reference
-  cx.fillStyle = css.getPropertyValue('--fg').trim() || '#e9eef6';
+  cx.fillStyle = col.fg;
   cx.globalAlpha = 0.5;
   cx.fillRect(Math.round(W / 2) - 1, 0, 2, H);
   cx.globalAlpha = 1;
@@ -141,24 +150,28 @@ function markStrings(hz){
     box.dataset.for = key;
     box.textContent = '';
     t.notes.forEach(nm => {
+      const targetHz = hzFromName(nm, state.a4);
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.note = nm;
+      b.dataset.hz = String(targetHz);
       b.textContent = nm;
-      b.title = 'Target ' + hzFromName(nm, state.a4).toFixed(1) + ' Hz';
+      b.title = 'Target ' + targetHz.toFixed(1) + ' Hz';
       box.appendChild(b);
     });
   }
+  const kids = box.children;
   let nearest = -1, bestCents = 1e9;
   if(hz > 0){
-    Array.from(box.children).forEach((b, i) => {
-      const target = hzFromName(b.dataset.note, state.a4);
+    for(let i = 0; i < kids.length; i++){
+      const target = +kids[i].dataset.hz;
+      if(!(target > 0)) continue;
       const cents = Math.abs(1200 * Math.log2(hz / target));
       if(cents < bestCents){ bestCents = cents; nearest = i; }
-    });
+    }
     if(bestCents > 140) nearest = -1;
   }
-  Array.from(box.children).forEach((b, i) => b.classList.toggle('near', i === nearest));
+  for(let i = 0; i < kids.length; i++) kids[i].classList.toggle('near', i === nearest);
 }
 
 /* ---------------- loop ----------------
@@ -228,10 +241,16 @@ function draw(now){
 
 /* ---------------- start / stop ---------------- */
 async function start(){
-  if(on) return;
+  if(on || starting) return;
+  starting = true;
+  const seq = ++startSeq;
+  bus.emit('mic:claim', 'tuner');
   try{
-    analyser = await acquire(FFT);
+    const a = await acquire(FFT);
+    if(seq !== startSeq){ release(a); return; }
+    analyser = a;
     buf = new Float32Array(analyser.fftSize);
+    starting = false;
     on = true;
     smoothHz = 0; lastPitchAt = 0; lastFrame = 0; phase = 0; lockedSince = 0; beatHz = 0;
     paintButtons();
@@ -240,6 +259,7 @@ async function start(){
     timer = setInterval(sample, 33);
     raf = requestAnimationFrame(draw);
   }catch(err){
+    starting = false;
     on = false;
     paintButtons();
     toast(micError(err));
@@ -247,6 +267,8 @@ async function start(){
 }
 
 function stop(){
+  startSeq++;
+  starting = false;
   on = false;
   if(timer) clearInterval(timer);
   timer = null;
@@ -268,8 +290,17 @@ function paintButtons(){
     : 'the bands stand still when you are in tune';
 }
 
-export function stopTuner(){ if(on) stop(); }
+export function stopTuner(){ if(on || starting) stop(); }
 export function tunerRunning(){ return on; }
+
+export function refreshTuner(){
+  $('tunePreset').value = state.tuning;
+  $('a4Range').value = state.a4;
+  $('a4Val').textContent = state.a4;
+  markStrings(smoothHz);
+  readThemeColors();
+  drawStrobe(shownCents, on && smoothHz > 0);
+}
 
 /* the canvas has no size while the tab is hidden, so measure it on the way in */
 export function tunerShown(){
@@ -280,8 +311,11 @@ export function tunerShown(){
 /* ---------------- init ---------------- */
 export function initTuner(){
   buildGauge();
+  readThemeColors();
   fitStrobe();
   window.addEventListener('resize', () => { fitStrobe(); drawStrobe(shownCents, on && smoothHz > 0); });
+  bus.on('theme', () => { readThemeColors(); drawStrobe(shownCents, on && smoothHz > 0); });
+  bus.on('mic:claim', who => { if(who !== 'tuner') stopTuner(); });
 
   const sel = $('tunePreset');
   TUNINGS.forEach(t => {
@@ -302,7 +336,7 @@ export function initTuner(){
     state.a4 = +e.target.value;
     $('a4Val').textContent = state.a4;
     markStrings(smoothHz);
-    save();
+    queueSave();
   });
   $('a4Reset').addEventListener('click', () => {
     state.a4 = 440;
