@@ -5,11 +5,13 @@ import { engine, resume } from './audio.js';
 import { initFlash } from './flash.js';
 import { initMetronome, refreshMetronome, setBpm, setNum } from './ui-metronome.js';
 import { initSetlist, refreshSetlist } from './ui-setlist.js';
-import { initTuner, stopTuner, tunerShown } from './ui-tuner.js';
+import { initTuner, stopTuner, tunerShown, refreshTuner } from './ui-tuner.js';
 import { initLte, stopLte, refreshLte } from './ui-lte.js';
-import { initCheck, stopCheck } from './ui-check.js';
-import { initLevels, stopLevels } from './ui-levels.js';
-import { initWcai } from './ui-wcai.js';
+import { initCheck, stopCheck, refreshCheck } from './ui-check.js';
+import { initLevels, stopLevels, levelsShown, refreshLevels } from './ui-levels.js';
+import { initWcai, stopWcai, refreshWcai } from './ui-wcai.js';
+import { initPocket, stopPocket, refreshPocket } from './ui-pocket.js';
+import { initTab, stopTab, refreshTab } from './ui-tab.js';
 import { $, $$, toast, segment, segmentSet, initTooltips } from './ui.js';
 
 load();
@@ -25,6 +27,7 @@ function applyTheme(){
   const meta = document.querySelector('meta[name="theme-color"]');
   if(meta) meta.setAttribute('content', t === 'light' ? '#e9edf3' : t === 'black' ? '#000000' : '#0a0c10');
   segmentSet($('themeSeg'), 'theme', t);
+  bus.emit('theme', t);
 }
 
 /* ---------- tabs ---------- */
@@ -45,9 +48,12 @@ function showTab(name){
   currentTab = name;
   $$('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
   $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  if(name !== 'metronome') stopPocket();
   if(name !== 'tuner') stopTuner(); else tunerShown();
   if(name !== 'lte'){ stopLte(); stopCheck(); }
-  if(name !== 'levels') stopLevels();
+  if(name !== 'wcai') stopWcai();
+  if(name !== 'tab') stopTab();
+  if(name !== 'levels') stopLevels(); else levelsShown();
   paintTransport();
   document.querySelector('.shell').scrollTop = 0;
 }
@@ -89,7 +95,11 @@ function init(){
   initCheck();
   initLevels();
   initWcai();
+  initPocket();
+  initTab();
   initTooltips();
+
+  bus.on('tab:show', name => showTab(name));
 
   $('playBtn').addEventListener('click', () => engine.toggle());
   bus.on('start', () => { paintPlay(); keepAwake(); });
@@ -133,13 +143,22 @@ function init(){
   $('bpmUnitChk').checked = state.quarterBpm;
   $('bpmUnitChk').addEventListener('change', e => { state.quarterBpm = e.target.checked; save(); });
   $('wipeBtn').addEventListener('click', () => {
-    if(!confirm('Clear every saved setting, setlist and practice total?')) return;
+    if(!confirm('Clear every saved setting, setlist and practice data?')) return;
     engine.stop();
+    stopPocket(); stopTuner(); stopLte(); stopCheck(); stopWcai(); stopTab(); stopLevels();
     resetAll();
     applyTheme();
+    $('wakeChk').checked = state.wake;
+    $('bpmUnitChk').checked = state.quarterBpm;
     refreshMetronome();
     refreshSetlist();
+    refreshTuner();
     refreshLte();
+    refreshCheck();
+    refreshWcai();
+    refreshTab();
+    refreshLevels();
+    refreshPocket();
     toast('Cleared');
   });
   $('verTag').textContent = 'v' + VERSION;
@@ -147,12 +166,14 @@ function init(){
   $('kofiBtn').href = KOFI_URL;
   $('kofiFoot').href = KOFI_URL;
 
-  /* keyboard */
+  /* keyboard (scoped to metronome/setlist so other tabs are not surprised) */
   document.addEventListener('keydown', ev => {
     const tag = ev.target.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-    if(ev.code === 'Space' && !typing){ ev.preventDefault(); engine.toggle(); return; }
     if(typing) return;
+    const metroTab = TRANSPORT_TABS.indexOf(currentTab) >= 0;
+    if(ev.code === 'Space' && (metroTab || engine.running)){ ev.preventDefault(); engine.toggle(); return; }
+    if(!metroTab) return;
     const big = ev.shiftKey ? 10 : 1;
     if(ev.key === 'ArrowUp'){ ev.preventDefault(); setBpm(state.bpm + big); }
     else if(ev.key === 'ArrowDown'){ ev.preventDefault(); setBpm(state.bpm - big); }

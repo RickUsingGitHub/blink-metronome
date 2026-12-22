@@ -1,7 +1,7 @@
 /* What chord am I: naming chords from fret shapes.
    Run: node tests/wcai.test.js  */
 
-const { identifyChord, suggestFingering } = await import('../js/wcai.js');
+const { identifyChord, suggestFingering, findVoicings, parseWcaiQuery, lteChordIdFor } = await import('../js/wcai.js');
 
 let pass = 0, fail = 0;
 function check(label, ok, detail){
@@ -80,6 +80,24 @@ check('C5 power (x355xx) -> -134--', fstr('x355xx') === '-134--', fstr('x355xx')
 check('B7 (x21202) -> -213-4', fstr('x21202') === '-213-4', fstr('x21202'));
 check('empty shape has no fingering', suggestFingering(shape('xxxxxx')) === null);
 check('impossible stretch flagged unplayable', suggestFingering([1, 9, -1, -1, -1, -1]).playable === false);
+check('non-chord bass C/F# does not double-print (+F#)', identifyChord(shape('232010')).name === 'C/F#', identifyChord(shape('232010')).name);
+
+console.log('\nReverse lookup (name -> voicings)');
+const fSharpM7 = findVoicings('F#m7');
+check('F#m7 returns playable voicings', fSharpM7.length >= 2 && fSharpM7.every(v => !v.fingering || v.fingering.playable), 'count=' + fSharpM7.length);
+check('F#m7 first voicing identifies back as F#m7', identifyChord(fSharpM7[0].frets).name === 'F#m7', fSharpM7[0] && identifyChord(fSharpM7[0].frets).name);
+
+const cadd9 = findVoicings('Cadd9');
+check('Cadd9 returns playable voicing', cadd9.length >= 1 && identifyChord(cadd9[0].frets).name === 'Cadd9', cadd9[0] && identifyChord(cadd9[0].frets).name);
+
+const cOverE = findVoicings('C/E');
+check('C/E returns playable slash voicing', cOverE.length >= 1 && identifyChord(cOverE[0].frets).name === 'C/E', cOverE[0] && identifyChord(cOverE[0].frets).name);
+
+const bm7b5 = findVoicings('Bm7b5');
+check('Bm7b5 returns playable half-dim voicing', bm7b5.length >= 1 && identifyChord(bm7b5[0].frets).name === 'Bm7b5', bm7b5[0] && identifyChord(bm7b5[0].frets).name);
+
+check('LTE mapping for C/E maps to C', lteChordIdFor(shape('032010')).id === 'C');
+check('LTE mapping for Am7 is exact Am7', lteChordIdFor(shape('x02010')).id === 'Am7' && lteChordIdFor(shape('x02010')).exact === true);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if(fail) process.exit(1);

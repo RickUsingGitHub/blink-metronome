@@ -384,9 +384,14 @@ export function fretsToVoicing(frets, a4 = 440){
   return out;
 }
 
+const customChordCache = new Map();
 export function buildCustomChord(idOrName, frets){
   const base = getChord(idOrName);
   if(!base || !Array.isArray(frets) || frets.length !== 6) return base;
+  const cacheKey = base.id + ':' + frets.join(',');
+  const cached = customChordCache.get(cacheKey);
+  if(cached) return cached;
+
   const voiced = fretsToVoicing(frets, 440);
   if(!voiced.length) return base;
 
@@ -401,7 +406,7 @@ export function buildCustomChord(idOrName, frets){
     mask[pc] = idx === 0 ? 1.15 : (pc === base.root ? 1.12 : 1.0);
   });
   const notes = pcs.map(pc => NOTE_NAMES[pc]);
-  return {
+  const built = {
     ...base,
     root: voiced[0].pc,
     pitchClasses: pcs,
@@ -409,10 +414,25 @@ export function buildCustomChord(idOrName, frets){
     notes,
     mask
   };
+  if(customChordCache.size > 64) customChordCache.clear();
+  customChordCache.set(cacheKey, built);
+  return built;
 }
 
 /* ---------- FFT (in-place Radix-2) ---------- */
 let fftRe = null, fftIm = null, decBuf = null, magBuf = null, specWork = null, bitRev = null;
+let winBuf = null, winN = 0;
+let salBuf = null, pcCentsSumBuf = null, pcWeightSumBuf = null;
+let midiHzBuf = null, cachedA4 = 0;
+const RATIO_55 = Math.pow(2, 55 / 1200);
+const RATIO_42 = Math.pow(2, 42 / 1200);
+const RATIO_38 = Math.pow(2, 38 / 1200);
+const RATIO_36 = Math.pow(2, 36 / 1200);
+const pk1 = { amp: 0, cents: 0, k: -1 };
+const pk2 = { amp: 0, cents: 0, k: -1 };
+const pk3 = { amp: 0, cents: 0, k: -1 };
+const pk4 = { amp: 0, cents: 0, k: -1 };
+const pkTmp = { amp: 0, cents: 0, k: -1 };
 
 function ensureBuffers(){
   if(fftRe) return;
@@ -421,6 +441,10 @@ function ensureBuffers(){
   decBuf = new Float32Array(FFT_SIZE);
   magBuf = new Float32Array(FFT_SIZE >> 1);
   specWork = new Float32Array(FFT_SIZE >> 1);
+  salBuf = new Float32Array(NOTE_HI + 1);
+  pcCentsSumBuf = new Float32Array(12);
+  pcWeightSumBuf = new Float32Array(12);
+  midiHzBuf = new Float64Array(NOTE_HI + 1);
   bitRev = new Uint16Array(FFT_SIZE);
   const bits = Math.round(Math.log2(FFT_SIZE));
   for(let i = 0; i < FFT_SIZE; i++){
@@ -428,6 +452,22 @@ function ensureBuffers(){
     for(let b = 0; b < bits; b++){ r = (r << 1) | (x & 1); x >>= 1; }
     bitRev[i] = r;
   }
+}
+
+function ensureWindow(N){
+  if(winN === N && winBuf) return winBuf;
+  winBuf = new Float32Array(N);
+  const scale = 2 * Math.PI / (N - 1);
+  for(let i = 0; i < N; i++) winBuf[i] = 0.54 - 0.46 * Math.cos(scale * i);
+  winN = N;
+  return winBuf;
+}
+
+function ensureMidiHz(a4){
+  if(cachedA4 === a4) return midiHzBuf;
+  for(let m = NOTE_LO; m <= NOTE_HI; m++) midiHzBuf[m] = a4 * Math.pow(2, (m - 69) / 12);
+  cachedA4 = a4;
+  return midiHzBuf;
 }
 
 function fftInPlace(re, im){
@@ -505,18 +545,14 @@ export function extractChroma(input, sampleRate, opts){
   }
   mean /= N;
 
-  /* Hamming-style window (0.54 - 0.46 cos) gives a narrow main lobe for close
-     low-frequency semitones while keeping sidelobes down. */
-  const scale = 2 * Math.PI / (N - 1);
+  /* Hamming-style window (0.54 - 0.46 cos) cached per N. */
+  const win = ensureWindow(N);
   for(let i = 0; i < N; i++){
-    const w = 0.54 - 0.46 * Math.cos(scale * i);
-    fftRe[i] = (decBuf[i] - mean) * w;
+    fftRe[i] = (decBuf[i] - mean) * win[i];
     fftIm[i] = 0;
   }
-  for(let i = N; i < FFT_SIZE; i++){
-    fftRe[i] = 0;
-    fftIm[i] = 0;
-  }
+  fftRe.fill(0, N);
+  fftIm.fill(0, N);
 
   fftInPlace(fftRe, fftIm);
 
@@ -541,9 +577,8 @@ export function extractChroma(input, sampleRate, opts){
   if(crest < 4.5 || maxMag <= 0) return empty();
 
   /* Helper: find strongest TRUE local peak within ±centsTol around target Hz.
-     Never fall back to a non-peak bin on the skirt of a neighbour semitone. */
-  const peakAround = (arr, hz, centsTol) => {
-    const ratio = Math.pow(2, centsTol / 1200);
+     Writes into `out` to avoid per-call object allocations in the 30 fps loop. */
+  const peakAround = (arr, hz, centsTol, ratio, out) => {
     const kLo = Math.max(2, Math.floor((hz / ratio) / binHz));
     const kHi = Math.min(half - 3, Math.ceil((hz * ratio) / binHz));
     let bestK = -1, bestV = 0;
@@ -553,47 +588,52 @@ export function extractChroma(input, sampleRate, opts){
         bestV = v; bestK = k;
       }
     }
-    if(bestK < 2 || bestV <= 0) return { amp: 0, cents: 0, k: -1 };
+    if(bestK < 2 || bestV <= 0){ out.amp = 0; out.cents = 0; out.k = -1; return out; }
     const y1 = magBuf[bestK - 1], y2 = magBuf[bestK], y3 = magBuf[bestK + 1];
     const d = y1 + y3 - 2 * y2;
     const frac = (d !== 0 && y2 >= y1 && y2 >= y3) ? -0.5 * (y3 - y1) / d : 0;
     const trueHz = (bestK + Math.max(-0.6, Math.min(0.6, frac))) * binHz;
     const cents = 1200 * Math.log2(trueHz / hz);
-    if(Math.abs(cents) > centsTol) return { amp: 0, cents: 0, k: -1 };
-    return { amp: bestV, cents, k: bestK };
+    if(Math.abs(cents) > centsTol){ out.amp = 0; out.cents = 0; out.k = -1; return out; }
+    out.amp = bestV; out.cents = cents; out.k = bestK;
+    return out;
   };
 
   /* Evaluate MIDI notes 38 (D2, 73.4 Hz) through 67 (G4, 392 Hz), subtracting
      confirmed overtones from `specWork` as we climb so upper harmonics of bass
      strings do not create phantom chord thirds, fifths or sevenths. */
   const MIDI_LO = NOTE_LO, MIDI_HI = NOTE_HI;
-  const noteSalience = new Float32Array(MIDI_HI + 1);
+  const noteSalience = salBuf;
+  noteSalience.fill(0);
   const noteCents    = new Float32Array(MIDI_HI + 1);
   const noiseFloor   = Math.max(avgMag * 1.8, maxMag * 0.035);
+  const midiHz       = ensureMidiHz(a4);
 
   for(let m = MIDI_LO; m <= MIDI_HI; m++){
-    const f0 = a4 * Math.pow(2, (m - 69) / 12);
+    const f0 = midiHz[m];
     const tol1 = m < 45 ? 55 : 42;
+    const rat1 = m < 45 ? RATIO_55 : RATIO_42;
     /* Fundamental must still exist in specWork (after lower notes subtracted
        their harmonics), whereas upper harmonics are read from magBuf so a
        real major 3rd whose 2nd/3rd/4th partials overlap the 5th harmonic of
        a bass root/fifth is never suppressed. */
-    let p1 = peakAround(specWork, f0, tol1);
-    const p2 = peakAround(magBuf, f0 * 2, 38);
-    const p3 = peakAround(magBuf, f0 * 3, 36);
-    const p4 = peakAround(magBuf, f0 * 4, 36);
+    let p1 = peakAround(specWork, f0, tol1, rat1, pk1);
+    const p2 = peakAround(magBuf, f0 * 2, 38, RATIO_38, pk2);
+    const p3 = peakAround(magBuf, f0 * 3, 36, RATIO_36, pk3);
+    const p4 = peakAround(magBuf, f0 * 4, 36, RATIO_36, pk4);
 
     /* If an adjacent semitone is booming in a short 85 ms window, f0 can sit
        on its skirt without a strict local peak; accept it only when BOTH h=2
        and h=3 still form strict local peaks after lower-note harmonic subtraction
        so upper harmonics of bass/mid chord tones don't fabricate a neighbor note. */
     if(p1.amp === 0 && p2.amp > noiseFloor * 1.4 && p3.amp > noiseFloor * 1.4){
-      const p2s = peakAround(specWork, f0 * 2, 38);
-      const p3s = peakAround(specWork, f0 * 3, 36);
+      const p2sAmp = peakAround(specWork, f0 * 2, 38, RATIO_38, pkTmp).amp;
+      const p2sCents = pkTmp.cents;
+      const p3sAmp = peakAround(specWork, f0 * 3, 36, RATIO_36, pkTmp).amp;
       const kNearest = Math.round(f0 / binHz);
-      if(p2s.amp > noiseFloor * 1.4 && p3s.amp > noiseFloor * 1.4 &&
+      if(p2sAmp > noiseFloor * 1.4 && p3sAmp > noiseFloor * 1.4 &&
          kNearest >= minBin && kNearest <= maxBin && specWork[kNearest] > noiseFloor * 1.4){
-        p1 = { amp: specWork[kNearest], cents: p2s.cents, k: kNearest };
+        p1.amp = specWork[kNearest]; p1.cents = p2sCents; p1.k = kNearest;
       }
     }
 
@@ -624,7 +664,7 @@ export function extractChroma(input, sampleRate, opts){
     for(let h = 2; h <= 6; h++){
       const hHz = f0 * h;
       if(hHz >= 3200) break;
-      const hp = peakAround(specWork, hHz, 38);
+      const hp = peakAround(specWork, hHz, 38, RATIO_38, pkTmp);
       if(hp.k > 0){
         const expected = effFund * 0.62 / Math.pow(h, 0.95);
         for(let dk = -1; dk <= 1; dk++){
@@ -641,8 +681,10 @@ export function extractChroma(input, sampleRate, opts){
 
   /* Aggregate into 12 pitch classes and find the lowest strong bass note. */
   const chroma = new Float32Array(12);
-  const pcCentsSum = new Float32Array(12);
-  const pcWeightSum = new Float32Array(12);
+  const pcCentsSum = pcCentsSumBuf;
+  const pcWeightSum = pcWeightSumBuf;
+  pcCentsSum.fill(0);
+  pcWeightSum.fill(0);
 
   let maxSal = 0;
   for(let m = MIDI_LO; m <= MIDI_HI; m++){
@@ -761,7 +803,7 @@ export function rateChordAccuracy(chordObj, chromaInfo, grading){
 export function detectChord(input, sampleRate, opts){
   const o = opts || {};
   const info = o.chromaInfo || extractChroma(input, sampleRate, o);
-  if(info.clarity <= 0 || info.activePcs === 0){
+  if(info.clarity <= 0 || info.activePcs < 2){
     return {
       chord: null,
       name: '',
@@ -809,10 +851,6 @@ export function detectChord(input, sampleRate, opts){
   let best = null, bestMetrics = null, bestScore = -Infinity, secondScore = -Infinity;
 
   for(const rawCand of ALL_CHORDS){
-    /* In open guess mode, require at least 2 active pitch classes so a single
-       plucked string isn't called a full triad; power chords need 2, triads 2+. */
-    if(info.activePcs < 2) continue;
-
     const { cand, m } = evalCandidate(rawCand);
     let s = m.score;
     if(targetSet.has(cand.id)) s += 0.06;

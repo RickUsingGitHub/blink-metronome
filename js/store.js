@@ -1,6 +1,6 @@
 /* Shared state, persistence and a tiny event bus. */
 
-export const VERSION = '1.12.0';
+export const VERSION = '2.0.0';
 export const KOFI_URL = 'https://ko-fi.com/rickapps';
 const KEY = 'blink.v1';
 
@@ -142,21 +142,29 @@ function defaults(){
     a4:440, tuning:'guitar', lvCal:0,
     lteMode:'target', lteDuration:60, ltePreset:'A-D',
     lteChords:['A','D'], lteFollowOrder:true, lteChangesOnly:false, lteSens:5,
+    lteSyncMetro:false,
     lteShowDetails:false, lteTabShapes:{},
     lteHistory:[],
-  lteBests:[],              // personal best per chord set + timer, kept until removed
+    lteBests:[],              // personal best per chord set, kept until removed
     lteSaved:[],              // chord sets you typed in, kept for next practice
     lteCheckMode:'strum', lteCheckOpen:true,   // the chord check panel
     lteStrict:3,              // grading strictness, 1 gentle … 5 pitch perfect (strictness.js)
+    pocketLatency:25, pocketSens:5,            // silent-flash timing meter
     lists:[{ id:'L1', name:'My setlist', auto:false, bars:8, songs:[] }],
     listIdx:0, songIdx:null,
-    wcaiFrets:[-1, -1, -1, -1, -1, -1], wcaiBase:1, wcaiDots:'fingers',   // What chord am I: the shape being named
+    wcaiFrets:[-1, -1, -1, -1, -1, -1], wcaiBase:1, wcaiDots:'fingers',   // What chord am I
+    tabId:'pentatonic-am', tabMode:'wait', tabBpm:80, tabSpeed:100,
+    tabLoopOn:false, tabLoopStart:1, tabLoopEnd:2, tabFlash:true, tabSaved:[],
     stats:{ day:today(), today:0 }
   };
 }
 export function today(){
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+export function localTimestamp(){
+  const d = new Date();
+  return today() + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
 
 export const state = defaults();
@@ -260,15 +268,37 @@ export function load(){
   state.lteFollowOrder = o.lteFollowOrder !== false;
   state.lteChangesOnly = !!o.lteChangesOnly;
   state.lteSens        = int(o.lteSens, 1, 10, 5);
+  state.lteSyncMetro   = !!o.lteSyncMetro;
   state.lteShowDetails = !!o.lteShowDetails;
   state.lteCheckMode   = 'strum';      // the chord check is the whole strum only; it also reads a single plucked string
   state.lteCheckOpen   = o.lteCheckOpen !== false;
   state.lteStrict      = int(o.lteStrict, 1, 5, 3);
+  state.pocketLatency  = int(o.pocketLatency, 0, 150, 25);
+  state.pocketSens     = int(o.pocketSens, 1, 10, 5);
   state.wcaiFrets      = Array.isArray(o.wcaiFrets) && o.wcaiFrets.length === 6
                        ? o.wcaiFrets.map(f => int(f, -1, 22, -1))
                        : [-1, -1, -1, -1, -1, -1];
   state.wcaiBase       = int(o.wcaiBase, 1, 11, 1);
   state.wcaiDots       = o.wcaiDots === 'degrees' ? 'degrees' : 'fingers';
+  state.tabId          = typeof o.tabId === 'string' && o.tabId ? o.tabId.slice(0, 40) : 'pentatonic-am';
+  state.tabMode        = o.tabMode === 'play' ? 'play' : 'wait';
+  state.tabBpm         = int(o.tabBpm, 20, 240, 80);
+  state.tabSpeed       = [50, 75, 100].includes(+o.tabSpeed) ? +o.tabSpeed : 100;
+  state.tabLoopOn      = !!o.tabLoopOn;
+  state.tabLoopStart   = int(o.tabLoopStart, 1, 999, 1);
+  state.tabLoopEnd     = int(o.tabLoopEnd, 1, 999, 2);
+  state.tabFlash       = o.tabFlash !== false;
+  state.tabSaved       = Array.isArray(o.tabSaved)
+                       ? o.tabSaved
+                           .filter(t => t && typeof t === 'object' && typeof t.text === 'string' && t.text.trim())
+                           .slice(0, 20)
+                           .map(t => ({
+                             id: typeof t.id === 'string' && t.id ? t.id.slice(0, 24) : newId('tab'),
+                             name: (typeof t.name === 'string' && t.name.trim() ? t.name.trim() : 'Untitled tab').slice(0, 60),
+                             bpm: int(t.bpm, 20, 240, 80),
+                             text: t.text.slice(0, 32000)
+                           }))
+                       : [];
   state.lteTabShapes   = {};
   if(o.lteTabShapes && typeof o.lteTabShapes === 'object'){
     for(const [k, v] of Object.entries(o.lteTabShapes)){

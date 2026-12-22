@@ -91,15 +91,21 @@ on iPhone, or the ⋮ menu → *Install app* on Android.
     up) cannot always be confirmed, so it says *Can't tell* and tells you to pluck it on its own
     rather than guess.
 - Tracks each strum attack envelope and rates accuracy across purity, fullness, and tuning
-- Live 12-note chroma strip, envelope threshold meter, session summary, and chord-by-chord log
+- Optional **Sync with flash metronome** mode: runs Blink's silent visual flash alongside LTE and scores how many milliseconds early or late each chord lands on the beat
+- Live 12-note chroma strip, envelope threshold meter, session summary, personal bests per chord set, and chord-by-chord log
+
+**Timing (Pocket) trainer (Metronome tab)**
+- Pairs Blink's silent flash with the microphone to measure timing offset in milliseconds (early / in pocket / late), running tightness %, bias, and drift during Gap Trainer muted bars
 
 **WCAI (What chord am I)**
-- A blank fretboard: tap frets to place fingers, the top row to switch a string open or not played,
-  and − / + to move up the neck
-- Names the chord straight away, including 7ths, sus, add9, 6, dim, aug, half-diminished, 9ths and
-  13ths, slash chords and inversions (C/E, 1st inversion), power chords and plain intervals
-- Each dot shows that note's part in the chord (R, 3, 5, b7…), other names the same notes can go by
-  (Em7 = G6/E), and Play to hear the shape
+- A two-way 12-fret fretboard (frets 1–12 by default, sliding up to 22) with fret numbers and marker highlights
+- Tap frets to name any chord (triads, 7ths, sus, add9, 6, dim, aug, half-diminished, 9/11/13, slash chords/inversions, power chords) with suggested left-hand fingerings (1–4, barre detection) or chord degrees
+- Search any chord name (e.g. `F#m7`, `Cadd9`, `C/E`) to browse playable shapes up the neck, tap **Listen** to identify a chord strummed into the mic, or tap **Practice in LTE** to send your custom shape straight into LTE
+
+**Tab Trainer**
+- Load built-in starter riffs, paste standard 6-line ASCII guitar tab, or import uncompressed MusicXML (`.xml` / `.musicxml`)
+- **Wait for note** mode pauses on each note or chord until you play it cleanly into the mic, giving fret-direction hints when off
+- **Play along** mode runs in time with count-in, slow-down (50% / 75% / 100%), A–B bar looping, visual beat flashes, and audio preview
 
 **Sound level meter**
 - dB with peak hold, min / average / max and a scrolling graph
@@ -145,6 +151,8 @@ node tests/lte-sets.test.js
 node tests/check.test.js
 node tests/wcai.test.js
 node tests/strictness.test.js
+node tests/timing.test.js
+node tests/tab.test.js
 ```
 
 The chord-check tests synthesise plucked strings and strums as sound over time — right notes, wrong
